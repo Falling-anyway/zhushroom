@@ -1065,7 +1065,23 @@ module.exports = class ZhushiRibbonPlugin extends Plugin {
       }
       case "remove": {
         const path = full(a.path);
-        if (await adapter.exists(path)) await adapter.remove(path);
+        if (!(await adapter.exists(path))) return "ok";
+        /* adapter.remove 只会 unlink，碰到目录（Windows 上）会 EPERM，目录必须走 rmdir */
+        let st = null;
+        try { st = await adapter.stat(path); } catch (e) { st = null; }
+        if (st && st.type === "folder") await adapter.rmdir(path, true);
+        else await adapter.remove(path);
+        return "ok";
+      }
+      /* 目录改名：直接用 Obsidian 官方的 renameFile——原子操作，
+         还会自动维护库内指向这些文件的链接，比「复制一遍再删旧的」安全得多。 */
+      case "renameFolder": {
+        const from = full(a.from);
+        const to = full(a.to);
+        const af = this.app.vault.getAbstractFileByPath(from);
+        if (!af) return "missing";
+        if (this.app.vault.getAbstractFileByPath(to)) return "exists";
+        await this.app.fileManager.renameFile(af, to);
         return "ok";
       }
       /* 给「最近笔记」范围选择器：一次返回所有文件夹与所有笔记 */

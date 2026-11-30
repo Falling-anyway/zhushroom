@@ -7515,11 +7515,34 @@ async function bentoFolderExists(relPath) {
   } catch (e) { return false; }
 }
 
-/* 浏览器端的 File System Access 没有「目录改名」，只能建新目录、复制、删旧目录 */
+/* 改名：
+   1) Obsidian 插件里优先用官方 renameFile（插件 1.0.2+ 的 renameFolder 操作）——
+      原子操作，还会自动维护库内指向这些文件的链接，二进制附件也不会坏。
+   2) 网页版拿到的是 File System Access 的目录句柄，它没有目录改名，
+      只能建新目录、复制、删旧目录；这条路会先扫一遍有没有非文本文件。 */
 async function renameVaultFolder(oldPath, newName) {
   var parts = oldPath.split('/');
   var leaf = parts.pop();
   var parentPath = parts.join('/');
+  var newPath = parentPath ? parentPath + '/' + newName : newName;
+  if (!(await bentoFolderExists(oldPath))) throw new Error('找不到文件夹 ' + oldPath);
+  if (await bentoFolderExists(newPath)) throw new Error('已经有同名文件夹「' + newName + '」');
+
+  if (zsBridge) {
+    var r = null;
+    try {
+      r = await zsBridgeCall('renameFolder', { from: oldPath, to: newPath });
+    } catch (e) {
+      /* 老版本插件没有这个操作，退回下面的「复制 + 删除」 */
+      var msg = String((e && e.message) || e);
+      if (!/未知操作|unknown op|default/i.test(msg)) throw e;
+      r = null;
+    }
+    if (r === 'ok') return newPath;
+    if (r === 'exists') throw new Error('已经有同名文件夹「' + newName + '」');
+    if (r === 'missing') throw new Error('找不到文件夹 ' + oldPath);
+  }
+
   var parent;
   if (parentPath) {
     parent = await getObsidianFolder(parentPath);
@@ -7527,15 +7550,20 @@ async function renameVaultFolder(oldPath, newName) {
     parent = zsBridge ? zsBridgeFolder('') : await ensureObsidianReady();
   }
   if (!parent) throw new Error('没连上 Obsidian 库');
-  if (!(await bentoFolderExists(oldPath))) throw new Error('找不到文件夹 ' + oldPath);
-  var newPath = parentPath ? parentPath + '/' + newName : newName;
-  if (await bentoFolderExists(newPath)) throw new Error('已经有同名文件夹「' + newName + '」');
   var bad = await scanBentoNonText(oldPath);
   if (bad) throw new Error('文件夹里有非文本文件（' + bad + '），为了不弄坏它先不改名');
   var src = await parent.getDirectoryHandle(leaf);
   var dst = await parent.getDirectoryHandle(newName, { create: true });
-  await copyBentoFolder(src, dst);
-  await parent.removeEntry(leaf, { recursive: true });
+  try {
+    await copyBentoFolder(src, dst);
+  } catch (e) {
+    throw new Error('复制失败（' + (e && e.message ? e.message : e) + '），旧文件夹没有动');
+  }
+  try {
+    await parent.removeEntry(leaf, { recursive: true });
+  } catch (e) {
+    throw new Error('文件已复制到「' + newName + '」，但删不掉旧文件夹（' + (e && e.message ? e.message : e) + '），请手动删掉「' + oldPath + '」');
+  }
   return newPath;
 }
 
