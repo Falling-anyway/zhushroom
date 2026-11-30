@@ -3937,12 +3937,12 @@
   /* ===== 顶部横条吸顶 ===== */
   #barStickySentinel { height: 1px; margin-top: -1px; }
 /* 横条外层：左侧独立大 logo + 右侧变短的白条 */
-.bar-row { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 14px; margin: 4px 0 24px; padding-right: 48px; }
+.bar-row { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 14px; margin: 4px 0 24px; padding-right: 12px; }
 .bar-row .bar-mark { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; }
 .bar-row .bar-mark .brand-logo { width: 54px; height: 54px; }
-.bar-row .sync-bar { flex: 1 1 auto; max-width: 980px; }
+.bar-row .sync-bar { flex: 1 1 auto; min-width: 0; }
   .bar-row #obsidianBar { margin: 0; }
-@media (max-width: 1180px) { .bar-row .sync-bar { max-width: none; } }
+
   /* 吸顶移到 .bar-row */
   .bar-row.is-stuck .sync-bar {
     border-radius: 0 0 12px 12px;
