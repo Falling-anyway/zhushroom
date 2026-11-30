@@ -1109,6 +1109,49 @@
     margin-top: 12px;
   }
 
+  /* 悬停时出现在内容上方的加粗分区名，点一下改名 */
+  .bento-list-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    margin: -14px 0 4px;
+    padding: 12px 0 6px;
+  }
+  .bento-list-name {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.4;
+    padding: 1px 6px;
+    margin-left: -6px;
+    border-radius: 6px;
+    cursor: text;
+    opacity: 0.92;
+    transition: background 0.18s ease, opacity 0.18s ease;
+  }
+  .bento-list-name:hover {
+    opacity: 1;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+  }
+  .bento-list-input {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.4;
+    padding: 1px 6px;
+    margin-left: -7px;
+    width: 100%;
+    max-width: 180px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+    background: color-mix(in srgb, var(--card) 90%, transparent);
+    color: inherit;
+    outline: none;
+  }
+
   /* Card areas */
   .bento-card[data-category="monthly"]   { grid-area: monthly; }
   .bento-card[data-category="quarterly"] { grid-area: quarter; }
@@ -7350,7 +7393,226 @@ var bentoCategoryMap = {
   travel:    { folder: '08-文艺审美/游记', theme: 'travel',  title: '游记', pattern: null }
 };
 
+/* ===== 便当盒分区改名 =====
+   分区的显示名记在 localStorage（zsBentoTitles），文件夹路径记在 zsBentoFolders。
+   02-总结报告 被三个总结卡片共用，所以改一次要同步改三条配置。 */
+var BENTO_FOLDERS_KEY = 'zsBentoFolders';
+var BENTO_TITLES_KEY = 'zsBentoTitles';
+
+function readJsonStore(key) {
+  try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; }
+}
+function writeJsonStore(key, obj) {
+  try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) {}
+}
+
+function applyBentoFolderOverrides() {
+  var map = readJsonStore(BENTO_FOLDERS_KEY);
+  for (var k in bentoCategoryMap) {
+    if (!Object.prototype.hasOwnProperty.call(bentoCategoryMap, k)) continue;
+    if (typeof map[k] === 'string' && map[k]) bentoCategoryMap[k].folder = map[k];
+  }
+}
+
+function syncBentoCardTitle(category, title) {
+  var card = document.querySelector('.bento-card[data-category="' + category + '"]');
+  if (!card) return;
+  var el = card.querySelector('.card-title');
+  if (el) el.textContent = title;
+}
+
+function applyBentoTitles() {
+  var map = readJsonStore(BENTO_TITLES_KEY);
+  for (var k in bentoCategoryMap) {
+    if (!Object.prototype.hasOwnProperty.call(bentoCategoryMap, k)) continue;
+    var t = map[k];
+    if (typeof t === 'string' && t) {
+      bentoCategoryMap[k].title = t;
+      syncBentoCardTitle(k, t);
+    }
+  }
+}
+
+function setBentoRenameResult(category, oldPath, newPath, title) {
+  var folders = readJsonStore(BENTO_FOLDERS_KEY);
+  for (var k in bentoCategoryMap) {
+    if (!Object.prototype.hasOwnProperty.call(bentoCategoryMap, k)) continue;
+    if (bentoCategoryMap[k].folder === oldPath) {
+      bentoCategoryMap[k].folder = newPath;
+      folders[k] = newPath;
+    }
+  }
+  writeJsonStore(BENTO_FOLDERS_KEY, folders);
+  if (title) {
+    bentoCategoryMap[category].title = title;
+    var titles = readJsonStore(BENTO_TITLES_KEY);
+    titles[category] = title;
+    writeJsonStore(BENTO_TITLES_KEY, titles);
+    syncBentoCardTitle(category, title);
+  }
+}
+
+var BENTO_TEXT_EXT = /\.(md|markdown|txt|json|csv|canvas|base)$/i;
+
+/* 找出文件夹里第一个「不是纯文本」的文件（相对路径），没有就返回 null。
+   改名是「复制一份再删旧的」，二进制文件复制会坏，所以先扫一遍。 */
+async function scanBentoNonText(relPath) {
+  if (zsBridge) {
+    var items = [];
+    try { items = await zsBridgeCall('list', { path: relPath }); } catch (e) { items = []; }
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var sub = relPath ? relPath + '/' + it.name : it.name;
+      if (it.kind === 'directory') {
+        var hit = await scanBentoNonText(sub);
+        if (hit) return hit;
+      } else if (!BENTO_TEXT_EXT.test(it.name)) {
+        return sub;
+      }
+    }
+    return null;
+  }
+  var handle = await getObsidianFolder(relPath);
+  if (!handle) return null;
+  for await (var entry of handle.values()) {
+    var path = relPath ? relPath + '/' + entry.name : entry.name;
+    if (entry.kind === 'directory') {
+      var deep = await scanBentoNonText(path);
+      if (deep) return deep;
+    } else if (!BENTO_TEXT_EXT.test(entry.name)) {
+      return path;
+    }
+  }
+  return null;
+}
+
+async function copyBentoFolder(src, dst) {
+  for await (var entry of src.values()) {
+    if (entry.kind === 'directory') {
+      var sub = await dst.getDirectoryHandle(entry.name, { create: true });
+      await copyBentoFolder(entry, sub);
+      continue;
+    }
+    var file = await entry.getFile();
+    var text = await file.text();
+    var fh = await dst.getFileHandle(entry.name, { create: true });
+    var w = await fh.createWritable();
+    await w.write(text);
+    await w.close();
+  }
+}
+
+async function bentoFolderExists(relPath) {
+  if (!relPath) return true;
+  if (zsBridge) {
+    try { return !!(await zsBridgeCall('exists', { path: relPath })); } catch (e) { return false; }
+  }
+  var root = await ensureObsidianReady();
+  if (!root) return false;
+  var cur = root, parts = relPath.split('/');
+  try {
+    for (var i = 0; i < parts.length; i++) cur = await cur.getDirectoryHandle(parts[i]);
+    return true;
+  } catch (e) { return false; }
+}
+
+/* 浏览器端的 File System Access 没有「目录改名」，只能建新目录、复制、删旧目录 */
+async function renameVaultFolder(oldPath, newName) {
+  var parts = oldPath.split('/');
+  var leaf = parts.pop();
+  var parentPath = parts.join('/');
+  var parent;
+  if (parentPath) {
+    parent = await getObsidianFolder(parentPath);
+  } else {
+    parent = zsBridge ? zsBridgeFolder('') : await ensureObsidianReady();
+  }
+  if (!parent) throw new Error('没连上 Obsidian 库');
+  if (!(await bentoFolderExists(oldPath))) throw new Error('找不到文件夹 ' + oldPath);
+  var newPath = parentPath ? parentPath + '/' + newName : newName;
+  if (await bentoFolderExists(newPath)) throw new Error('已经有同名文件夹「' + newName + '」');
+  var bad = await scanBentoNonText(oldPath);
+  if (bad) throw new Error('文件夹里有非文本文件（' + bad + '），为了不弄坏它先不改名');
+  var src = await parent.getDirectoryHandle(leaf);
+  var dst = await parent.getDirectoryHandle(newName, { create: true });
+  await copyBentoFolder(src, dst);
+  await parent.removeEntry(leaf, { recursive: true });
+  return newPath;
+}
+
+function startBentoRename(category, ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  var card = document.querySelector('.bento-card[data-category="' + category + '"]');
+  if (!card) return;
+  var head = card.querySelector('.bento-list-head');
+  if (!head) return;
+  var label = head.querySelector('.bento-list-name');
+  if (!label) return;
+  var oldName = label.textContent;
+  if (head.querySelector('.bento-list-input')) return;
+  var input = document.createElement('input');
+  input.className = 'bento-list-input';
+  input.type = 'text';
+  input.value = oldName;
+  input.spellcheck = false;
+  head.replaceChild(input, label);
+  try { input.focus(); input.select(); } catch (e) {}
+  var settled = false;
+  function restore() {
+    var span = document.createElement('span');
+    span.className = 'bento-list-name';
+    span.textContent = oldName;
+    span.title = '点击改名';
+    span.addEventListener('click', function (e) { startBentoRename(category, e); });
+    if (input.parentNode) input.parentNode.replaceChild(span, input);
+  }
+  function finish(commit) {
+    if (settled) return;
+    settled = true;
+    var val = (input.value == null ? '' : String(input.value)).trim();
+    restore();
+    if (commit) commitBentoRename(category, oldName, val);
+  }
+  input.addEventListener('keydown', function (e) {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  input.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+  input.addEventListener('click', function (e) { e.stopPropagation(); });
+  input.addEventListener('blur', function () { finish(true); });
+}
+
+async function commitBentoRename(category, oldName, newName) {
+  if (!newName || newName === oldName) return;
+  if (/[\\/:*?"<>|]/.test(newName)) {
+    showToast('文件夹名里不能有 / \\ : * ? " < > |', false);
+    return;
+  }
+  var cfg = bentoCategoryMap[category];
+  if (!cfg) return;
+  if (!zsBridge && !obsidianDirHandle) {
+    showToast('还没连上 Obsidian 库，改不了文件夹名', false);
+    return;
+  }
+  var oldPath = cfg.folder;
+  try {
+    var newPath = await renameVaultFolder(oldPath, newName);
+    setBentoRenameResult(category, oldPath, newPath, newName);
+    var cats = ['monthly', 'quarterly', 'yearly', 'reviews', 'movie', 'travel'];
+    for (var i = 0; i < cats.length; i++) {
+      if (bentoCategoryMap[cats[i]].folder === newPath) {
+        try { await loadBentoCategory(cats[i]); } catch (e) {}
+      }
+    }
+    showToast('已把「' + oldName + '」改成「' + newName + '」', true);
+  } catch (e) {
+    showToast('改名失败：' + (e && e.message ? e.message : e), false);
+  }
+}
+
 async function loadBentoData() {
+  try { applyBentoFolderOverrides(); applyBentoTitles(); } catch (e) {}
   if (!obsidianDirHandle) {
     loadBentoMockData();
     return;
@@ -7448,16 +7710,23 @@ function populateBentoHoverLists(category) {
   var card = document.querySelector('.bento-card[data-category="' + category + '"]');
   if (!card) return;
   var hoverList = card.querySelector('.card-hover-list');
-  var items = bentoData[category];
-  if (!items || items.length === 0) {
-    hoverList.innerHTML = '<div class="bento-hover-empty">暂无记录</div>';
-    return;
-  }
+  var items = bentoData[category] || [];
   var html = '';
   for (var i = 0; i < items.length; i++) {
     html += '<div class="bento-hover-item" onclick="event.stopPropagation(); openBentoItem(\'' + category + '\',' + i + ')">' + escapeHtml(items[i].title) + '</div>';
   }
+  if (!items.length) html = '<div class="bento-hover-empty">暂无记录</div>';
   hoverList.innerHTML = html;
+  /* 内容上方那句加粗的分区名：点一下变成输入框改名 */
+  var head = document.createElement('div');
+  head.className = 'bento-list-head';
+  var name = document.createElement('span');
+  name.className = 'bento-list-name';
+  name.textContent = (bentoCategoryMap[category] && bentoCategoryMap[category].title) || '';
+  name.title = '点击改名';
+  name.addEventListener('click', function (e) { startBentoRename(category, e); });
+  head.appendChild(name);
+  hoverList.insertBefore(head, hoverList.firstChild);
 }
 
 function openBentoItem(category, index) {
@@ -10588,7 +10857,7 @@ async function saveReadingNote() {
   var content = document.getElementById('readingText').value.trim();
   if (!title) return setNoteStatus('readingStatus', '请填写书名', false);
   if (!content) return setNoteStatus('readingStatus', '请填写感想内容', false);
-  var folder = await getObsidianFolder('08-文艺审美/书评', true);
+  var folder = await getObsidianFolder((bentoCategoryMap.reviews && bentoCategoryMap.reviews.folder) || '08-文艺审美/书评', true);
   if (!folder) return;
   var todayStr = formatLocalDate(new Date());
   var fileName = todayStr + '-' + sanitizeFilename(title) + '.md';
@@ -10604,7 +10873,7 @@ async function saveReadingNote() {
   await writable.write(out);
   await writable.close();
   document.getElementById('readingText').value = '';
-  setNoteStatus('readingStatus', '已保存到 08-文艺审美/书评/' + fileName, true);
+  setNoteStatus('readingStatus', '已保存到 ' + ((bentoCategoryMap.reviews && bentoCategoryMap.reviews.folder) || '08-文艺审美/书评') + '/' + fileName, true);
 }
 
 /* ===== 日程同步到 Obsidian ===== */
