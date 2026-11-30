@@ -11430,6 +11430,50 @@ function zjuSummary(r) {
   return (bits.length ? bits.join(' · ') : '无变化') + '（共 ' + r.total + ' 项）';
 }
 
+/* 拉取自愈：服务没起就拉起来、登录过期就自动弹登录窗，然后重试一次 */
+async function zjuTodosOk() {
+  try {
+    var r = await fetch(ZJU_SERVICE + '/todos', { cache: 'no-store' });
+    if (!r.ok) return false;
+    var d = await r.json();
+    return !!(d && d.ok === true);
+  } catch (e) { return false; }
+}
+
+/* 弹出登录窗并等它真的能拉到数据（最多 5 分钟）；返回 true 表示登录成功 */
+async function zjuReloginAndWait() {
+  var started = await zjuRequestLogin();
+  if (!started) return false;
+  var deadline = Date.now() + 5 * 60 * 1000;
+  while (Date.now() < deadline) {
+    if (typeof zjLoadAborted === 'function' && zjLoadAborted()) return false;
+    await new Promise(function (r) { setTimeout(r, 2000); });
+    if (await zjuTodosOk()) return true;
+    var st = await zjuLoginState();
+    if (st === 'off') return false;
+  }
+  return false;
+}
+
+async function zjuFetchResilient() {
+  var svc = await zjuFetchFromService();
+  if (svc.ok) return svc;
+  if (svc.code === 'UNREACHABLE') {
+    if (typeof setLoadingLabel === 'function') setLoadingLabel('正在启动同步助手…');
+    if (await zjuStartService()) {
+      svc = await zjuFetchFromService();
+      if (svc.ok) return svc;
+    }
+  }
+  if (svc.code === 'AUTH' || svc.code === 'NO_COOKIE') {
+    if (typeof setLoadingLabel === 'function') setLoadingLabel('登录已过期，等你在弹出的窗口里登录…');
+    if (await zjuReloginAndWait()) {
+      svc = await zjuFetchFromService();
+    }
+  }
+  return svc;
+}
+
 async function zjuFetchFromService() {
   try {
     var res = await fetch(ZJU_SERVICE + '/todos', { cache: 'no-store' });
@@ -12400,7 +12444,7 @@ async function syncZjuThenObsidian() {
 
   try {
     /* 服务优先；服务不可用时只读库里旧缓存，不写库 */
-    var svc = await zjuFetchFromService();
+    var svc = await zjuFetchResilient();
     if (svc.ok) {
       await zjuEnrichNotes(svc.list); const merged = zjuMergeTodos(svc.list);
       const sum = zjuSummary(merged);
@@ -12408,9 +12452,7 @@ async function syncZjuThenObsidian() {
       if (sum.indexOf('无变化') !== 0) tips.push('学在浙大：' + sum);
     } else if (svc.code === 'AUTH' || svc.code === 'NO_COOKIE') {
       /* 登录失效绝不拿库里的旧缓存冒充成功：那会把过期 DDL 当成最新 */
-      failMsg = svc.code === 'AUTH'
-        ? '学在浙大登录已失效（401）：双击助手目录的「登录一次.bat」重新登录后再同步'
-        : '同步助手还没登录学在浙大：双击「登录一次.bat」完成登录后再同步';
+      failMsg = '登录没完成：登录窗口已经弹出过，登录后重新点一次拉取即可';
     } else {
       /* 服务没开/HTTP 出错时才退回库里的缓存，并在提示里说明是旧数据 */
       var cached = await zjuReadFromVaultFile();
@@ -14417,6 +14459,16 @@ renderGreeting();
 setRailActive('week');
 railSpyInit();
 renderSideStats();
+/* 桌面图标启动时带 ?autopull=1：开页就拉一次（Obsidian 里打开没有这个参数，不受影响） */
+try {
+  if (/[?&]autopull=1\b/.test(location.search)) {
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    setTimeout(function () {
+      try { if (typeof syncZjuThenObsidian === 'function') syncZjuThenObsidian(); } catch (e) {}
+    }, 1500);
+  }
+} catch (e) {}
+
 /* 初始化时首屏渲染可能早于 DDL 数据就绪，收尾再补一次，避免 DDL 区块空着 */
 try { renderDDLCountdown(); } catch (eDDL) { console.warn('[DDL] 首屏渲染失败', eDDL); }
 </script>
