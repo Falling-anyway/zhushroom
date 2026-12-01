@@ -3944,6 +3944,8 @@
   .bar-row #obsidianBar { margin: 0; }
 
   /* 吸顶移到 .bar-row */
+  /* 点左侧「区块」图标跳转时，给吸顶横条留出位置，标题不会被压在横条下面 */
+#ddlSection, #projectSection, #secHabit, #secMood, #secReview, #secChart { scroll-margin-top: 70px; }
   .bar-row.is-stuck .sync-bar {
     border-radius: 0 0 12px 12px;
     box-shadow: 0 6px 18px color-mix(in srgb, var(--text) 12%, transparent);
