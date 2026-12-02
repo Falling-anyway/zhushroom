@@ -1148,6 +1148,81 @@
   }
 
   /* Card areas */
+  /* 卡片右上角的「+ 新建」 */
+  .bento-add {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    color: inherit;
+    background: color-mix(in srgb, currentColor 13%, transparent);
+    opacity: 0;
+    transition: opacity .18s ease, background .18s ease;
+    z-index: 3;
+  }
+  .bento-card:hover .bento-add { opacity: .85; }
+  .bento-add:hover { opacity: 1; background: color-mix(in srgb, currentColor 26%, transparent); }
+  .bento-add:active { transform: scale(.92); }
+
+  /* 轻量输入弹窗（Electron 里没有 window.prompt） */
+  .ask-text-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100020;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(22, 26, 20, .3);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
+  .ask-text-box {
+    width: 340px;
+    max-width: calc(100vw - 48px);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 14px;
+    padding: 20px 20px 16px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, .22), 0 2px 8px rgba(0, 0, 0, .08);
+  }
+  .ask-text-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .ask-text-hint { font-size: 12px; opacity: .6; margin-bottom: 12px; }
+  .ask-text-input {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: 14px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+    background: color-mix(in srgb, var(--card) 82%, transparent);
+    color: inherit;
+    outline: none;
+  }
+  .ask-text-input:focus { border-color: var(--accent, #5b7a4b); }
+  .ask-text-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .ask-text-actions button {
+    font: inherit;
+    font-size: 13px;
+    padding: 7px 16px;
+    border-radius: 9px;
+    border: 0;
+    cursor: pointer;
+  }
+  .ask-text-cancel { background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; }
+  .ask-text-ok { background: var(--accent, #5b7a4b); color: #fff; }
+
   .bento-card[data-category="monthly"]   { grid-area: monthly; }
   .bento-card[data-category="quarterly"] { grid-area: quarter; }
   .bento-card[data-category="yearly"]    { grid-area: yearly; }
@@ -4189,6 +4264,7 @@
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建连辞断章" onclick="event.stopPropagation(); createBentoNote('quarterly')">+</button>
       </div>
       <div class="bento-card" data-category="reviews">
         <div class="card-info">
@@ -4197,6 +4273,7 @@
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建书评" onclick="event.stopPropagation(); createBentoNote('reviews')">+</button>
       </div>
       <div class="bento-card" data-category="movie">
         <div class="card-info">
@@ -4205,6 +4282,7 @@
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建影评" onclick="event.stopPropagation(); createBentoNote('movie')">+</button>
       </div>
       <div class="bento-card" data-category="travel">
         <div class="card-info">
@@ -4213,6 +4291,7 @@
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建游记" onclick="event.stopPropagation(); createBentoNote('travel')">+</button>
       </div>
       <div class="bento-card" data-category="yearly">
         <div class="card-info">
@@ -4220,6 +4299,7 @@
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建阶段总结" onclick="event.stopPropagation(); createBentoNote('yearly')">+</button>
       </div>
     </div>
   </div>
@@ -4281,7 +4361,7 @@
   </div>
   <div class="note-actions">
     <span class="note-status" id="reviewStatus"></span>
-    <button class="note-save-btn" onclick="saveDailyReview()">保存到 Obsidian</button>
+    <button class="note-save-btn" onclick="saveDailyReview()">先写到这</button>
   </div>
 </div>
 
@@ -7706,6 +7786,98 @@ async function loadBentoCategory(category) {
   populateBentoHoverLists(category);
 }
 
+/* 轻量输入框：Electron/Obsidian 里 window.prompt 不可用，自己做一个 */
+function askText(title, hint, defaultValue) {
+  return new Promise(function (resolve) {
+    var wrap = document.createElement('div');
+    wrap.className = 'ask-text-overlay';
+    var box = document.createElement('div');
+    box.className = 'ask-text-box';
+    var t = document.createElement('div');
+    t.className = 'ask-text-title';
+    t.textContent = title;
+    var h = document.createElement('div');
+    h.className = 'ask-text-hint';
+    h.textContent = hint || '';
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'ask-text-input';
+    input.value = defaultValue || '';
+    var actions = document.createElement('div');
+    actions.className = 'ask-text-actions';
+    var cancel = document.createElement('button');
+    cancel.className = 'ask-text-cancel';
+    cancel.textContent = '取消';
+    var ok = document.createElement('button');
+    ok.className = 'ask-text-ok';
+    ok.textContent = '新建';
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    box.appendChild(t);
+    if (hint) box.appendChild(h);
+    box.appendChild(input);
+    box.appendChild(actions);
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+    var done = false;
+    function finish(val) {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onKey, true);
+      wrap.remove();
+      resolve(val);
+    }
+    function onKey(ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); finish(null); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); finish(input.value); }
+    }
+    document.addEventListener('keydown', onKey, true);
+    cancel.onclick = function () { finish(null); };
+    ok.onclick = function () { finish(input.value); };
+    wrap.addEventListener('mousedown', function (ev) { if (ev.target === wrap) finish(null); });
+    setTimeout(function () { try { input.focus(); input.select(); } catch (e) {} }, 30);
+  });
+}
+
+function bentoNoteTemplate(category, name) {
+  var today = formatLocalDate(new Date());
+  if (category === 'quarterly') return '# ' + name + '\n\n';
+  if (category === 'yearly') {
+    return '---\ntitle: ' + name + '\ndate: "' + today + '"\n---\n\n## 这段时间发生了什么\n\n## 我学到了什么\n\n## 下一步\n\n';
+  }
+  return '---\ntitle: ' + name + '\ndate: "' + today + '"\n---\n\n# ' + name + '\n\n';
+}
+
+async function createBentoNote(category) {
+  var cfg = bentoCategoryMap[category];
+  if (!cfg) return;
+  var name = await askText('新建' + cfg.title, '会存成 ' + cfg.folder + '/标题.md', '');
+  if (name === null || name === undefined) return;
+  name = sanitizeFilename(String(name).trim() || '');
+  if (!name) return;
+  try {
+    var folder = await getObsidianFolder(cfg.folder, true);
+    if (!folder) return showToast('还没连上 Obsidian 库，建不了新文件', false);
+    var fileName = name + '.md';
+    var exists = false;
+    try { await folder.getFileHandle(fileName); exists = true; } catch (e) { exists = false; }
+    if (exists) return showToast('已经有「' + name + '」了', false);
+    var fh = await folder.getFileHandle(fileName, { create: true });
+    var w = await fh.createWritable();
+    await w.write(bentoNoteTemplate(category, name));
+    await w.close();
+    await loadBentoCategory(category);
+    showToast('已新建「' + name + '」', true);
+    var items = bentoData[category] || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].filename === fileName) { openBentoItem(category, i); break; }
+    }
+  } catch (e) {
+    console.error('[便当盒] 新建失败', e);
+    showToast('新建失败：' + ((e && e.message) || e), false);
+  }
+}
+
 function updateBentoCount(category, count) {
   var countId = category === 'reviews' ? 'reviewsCount' :
                 category === 'monthly' ? 'monthlyCount' :
@@ -10687,6 +10859,12 @@ function zsBridgeFolder(rel) {
       var exists = false;
       try { exists = await zsBridgeCall('exists', { path: p }); } catch (e) { exists = false; }
       if (!exists && !(opts && opts.create)) throw new Error('NotFound: ' + name);
+      /* 和浏览器 File System Access 一致：create 之后文件就应该存在（0 字节），
+         否则调用方拿到句柄立刻 getFile() 会撞 NotFound（每日复盘踩过）。 */
+      if (!exists) {
+        try { await zsBridgeCall('write', { path: p, data: '' }); exists = true; } catch (e) { exists = false; }
+        if (!exists) throw new Error('NotFound: ' + name);
+      }
       return {
         name: name,
         kind: 'file',
@@ -10850,20 +11028,26 @@ function setNoteStatus(id, msg, ok) {
 async function saveDailyReview() {
   var text = document.getElementById('reviewText').value.trim();
   if (!text) return setNoteStatus('reviewStatus', '请先输入复盘内容', false);
-  var folder = await getObsidianFolder('02-日记', true);
-  if (!folder) return;
-  var now = new Date();
-  var dateStr = formatLocalDate(now);
-  var monthKey = dateStr.slice(0, 7);
-  var fh = await folder.getFileHandle(monthKey + '.md', { create: true });
-  var existing = await (await fh.getFile()).text();
-  if (existing.includes('## ' + dateStr) &&
-      !(await confirmBox('这个月的文件里已有今天的记录', '仍要再追加一条吗？确认后会在同一个月文件里再追加一条记录。'))) return;
-  var writable = await fh.createWritable();
-  await writable.write(existing + '## ' + dateStr + '\n\n' + text + '\n\n---\n\n');
-  await writable.close();
-  localStorage.setItem('dailyReviewDraft_' + dateStr, '');
-  setNoteStatus('reviewStatus', '已保存到 02-日记/' + monthKey + '.md', true);
+  try {
+    var folder = await getObsidianFolder('02-日记', true);
+    if (!folder) return setNoteStatus('reviewStatus', '还没连上 Obsidian 库', false);
+    var now = new Date();
+    var dateStr = formatLocalDate(now);
+    var monthKey = dateStr.slice(0, 7);
+    var fh = await folder.getFileHandle(monthKey + '.md', { create: true });
+    var existing = '';
+    try { existing = await (await fh.getFile()).text(); } catch (e) { existing = ''; }
+    if (existing.includes('## ' + dateStr) &&
+        !(await confirmBox('这个月的文件里已有今天的记录', '仍要再追加一条吗？确认后会在同一个月文件里再追加一条记录。'))) return;
+    var writable = await fh.createWritable();
+    await writable.write(existing + '## ' + dateStr + '\n\n' + text + '\n\n---\n\n');
+    await writable.close();
+    localStorage.setItem('dailyReviewDraft_' + dateStr, '');
+    setNoteStatus('reviewStatus', '已写到 02-日记/' + monthKey + '.md', true);
+  } catch (e) {
+    console.error('[每日复盘] 保存失败', e);
+    setNoteStatus('reviewStatus', '没写进去：' + ((e && e.message) || e), false);
+  }
 }
 
 /* ===== 阅读感想 ===== */
@@ -10897,12 +11081,14 @@ async function saveReadingNote() {
   var content = document.getElementById('readingText').value.trim();
   if (!title) return setNoteStatus('readingStatus', '请填写书名', false);
   if (!content) return setNoteStatus('readingStatus', '请填写感想内容', false);
+  try {
   var folder = await getObsidianFolder((bentoCategoryMap.reviews && bentoCategoryMap.reviews.folder) || '08-文艺审美/书评', true);
-  if (!folder) return;
+  if (!folder) return setNoteStatus('readingStatus', '还没连上 Obsidian 库', false);
   var todayStr = formatLocalDate(new Date());
   var fileName = todayStr + '-' + sanitizeFilename(title) + '.md';
   var fh = await folder.getFileHandle(fileName, { create: true });
-  var existing = await (await fh.getFile()).text();
+  var existing = '';
+  try { existing = await (await fh.getFile()).text(); } catch (e) { existing = ''; }
   var out;
   if (!existing.trim()) {
     out = '---\ndate: "' + todayStr + '"\ntitle: ' + title + '\nauthor: \ncategory: \nstatus: 在读\nrating: \ntags: [书评]\n---\n\n# 《' + title + '》书评\n\n## 我的思考\n\n' + content + '\n\n## 精彩摘录\n\n> \n\n## 行动清单\n\n- [ ] \n';
@@ -10914,6 +11100,10 @@ async function saveReadingNote() {
   await writable.close();
   document.getElementById('readingText').value = '';
   setNoteStatus('readingStatus', '已保存到 ' + ((bentoCategoryMap.reviews && bentoCategoryMap.reviews.folder) || '08-文艺审美/书评') + '/' + fileName, true);
+  } catch (e) {
+    console.error('[阅读感想] 保存失败', e);
+    setNoteStatus('readingStatus', '没写进去：' + ((e && e.message) || e), false);
+  }
 }
 
 /* ===== 日程同步到 Obsidian ===== */
