@@ -1321,26 +1321,6 @@
     font-weight: 700;
     margin: 0;
   }
-  .bento-expanded-close {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: none;
-    cursor: pointer;
-    font-size: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: color-mix(in srgb, var(--text) 10%, transparent);
-    color: inherit;
-    transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
-  }
-  .bento-expanded-close:hover {
-    transform: scale(1.1);
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 15%, transparent);
-    background: color-mix(in srgb, var(--text) 18%, transparent);
-  }
-
   /* Expanded content view */
   .bento-content-view {
     font-size: 13px;
@@ -7956,7 +7936,30 @@ function expandBentoCard(card) {
   var grid = document.getElementById('bentoGrid');
   card.classList.add('expanded');
   grid.classList.add('has-expanded');
+  bentoOpenedAt = Date.now();
 }
+
+/* 点卡片外面的空白处收回（替代右上角的 ✕） */
+var bentoOpenedAt = 0;
+function bentoCollapseOnOutside(ev) {
+  var grid = document.getElementById('bentoGrid');
+  if (!grid || !grid.classList.contains('has-expanded')) return;
+  if (Date.now() - bentoOpenedAt < 260) return;   /* 别把「展开的那一下」当成外面 */
+  var t = ev.target;
+  if (!t || !t.closest) return;
+  if (t.closest('.bento-card.expanded')) return;                       /* 卡片里面不算 */
+  if (t.closest('.ask-text-overlay, .modal-overlay, .zj-load')) return; /* 浮层里的点击不算 */
+  collapseBentoCard();
+}
+document.addEventListener('pointerdown', bentoCollapseOnOutside, true);
+document.addEventListener('keydown', function (ev) {
+  if (ev.key !== 'Escape') return;
+  var grid = document.getElementById('bentoGrid');
+  if (grid && grid.classList.contains('has-expanded')) {
+    ev.stopPropagation();
+    collapseBentoCard();
+  }
+}, true);
 
 function collapseBentoCard() {
   var grid = document.getElementById('bentoGrid');
@@ -7971,8 +7974,7 @@ function collapseBentoCard() {
 
 function renderBentoContent(item) {
   var content = item.content;
-  var html = '<div class="bento-expanded-header"><h3>' + escapeHtml(item.title) + '</h3>';
-  html += '<button class="bento-expanded-close" onclick="collapseBentoCard()">&#10005;</button></div>';
+  var html = '<div class="bento-expanded-header"><h3>' + escapeHtml(item.title) + '</h3></div>';
   html += '<div class="bento-content-view">';
   var bodyMatch = content.match(/## 我的思考\n\n([\s\S]*?)(?=## |$)/);
   if (bodyMatch) {
