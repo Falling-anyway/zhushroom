@@ -134,7 +134,8 @@ const PET_LINES = {
   happy: ["咕噜咕噜～", "今天也辛苦啦", "摸摸头最好了"],
   angry: ["再戳就生气啦！", "哼！", "别戳了别戳了"],
   sleepy: ["让我眯一会儿…", "好困呀…", "呼…呼…"],
-  surprised: ["诶？", "吓我一跳", "怎么了怎么了"]
+  surprised: ["诶？", "吓我一跳", "怎么了怎么了"],
+  come: ["我在这儿呢～", "来啦来啦", "点我就出来啦"]
 };
 
 /* 把 "M x y Q …Z" 里的所有坐标点整体平移 / 纵向缩放（只用于跟随与眨眼） */
@@ -541,6 +542,15 @@ class ZhushiPet {
   }
 
   onPoke() {
+    /* 当前主页面不是猪事顺利时，点一下就把页面调到前面来 */
+    const plugin = this.plugin;
+    if (plugin && typeof plugin.isZhushroomActive === "function" && !plugin.isZhushroomActive()) {
+      try { plugin.focusZhushroomPage(); } catch (e) { console.error(e); }
+      this.setMood("happy", 1200);
+      this.say("come");
+      this.hop();
+      return;
+    }
     this.pokeCount += 1;
     if (this.pokeTimer) clearTimeout(this.pokeTimer);
     this.pokeTimer = setTimeout(() => { this.pokeCount = 0; this.setMood("neutral"); }, 2600);
@@ -971,6 +981,34 @@ module.exports = class ZhushiRibbonPlugin extends Plugin {
       await this.saveData(data);
     } catch (e) {
       console.error("[猪事顺利] 保存桌宠设置失败", e);
+    }
+  }
+
+  /* 主页面当前是不是猪事顺利 */
+  isZhushroomActive() {
+    try {
+      const leaf = this.app.workspace.activeLeaf;
+      const view = leaf && leaf.view;
+      return !!(view && typeof view.getViewType === "function" && view.getViewType() === VIEW_TYPE);
+    } catch (e) { return false; }
+  }
+
+  /* 把猪事顺利页面调到前面；没开就新开一个标签页 */
+  async focusZhushroomPage() {
+    try {
+      const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+      if (existing) {
+        await this.app.workspace.revealLeaf(existing);
+        try { this.app.workspace.setActiveLeaf(existing, { focus: true }); } catch (e) {}
+        return;
+      }
+      const file = this.app.vault.getAbstractFileByPath(PAGE_PATH);
+      if (!(file instanceof TFile)) { new Notice("未找到猪事顺利.html"); return; }
+      const leaf = this.app.workspace.getLeaf("tab");
+      await leaf.setViewState({ type: VIEW_TYPE, active: true });
+      await this.app.workspace.revealLeaf(leaf);
+    } catch (e) {
+      console.error("[猪事顺利] 唤起页面失败", e);
     }
   }
 
