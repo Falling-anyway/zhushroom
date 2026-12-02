@@ -4176,7 +4176,7 @@
     <div class="bento-grid" id="bentoGrid">
       <div class="bento-card" data-category="monthly">
         <div class="card-info">
-          <div class="card-title">月总结报告</div>
+          <div class="card-title">日记</div>
           <div class="card-count" id="monthlyCount">0</div>
         </div>
         <div class="card-hover-list"></div>
@@ -4184,7 +4184,7 @@
       </div>
       <div class="bento-card" data-category="quarterly">
         <div class="card-info">
-          <div class="card-title">季度总结报告</div>
+          <div class="card-title">连辞断章</div>
           <div class="card-count" id="quarterlyCount">0</div>
         </div>
         <div class="card-hover-list"></div>
@@ -4216,7 +4216,7 @@
       </div>
       <div class="bento-card" data-category="yearly">
         <div class="card-info">
-          <div class="card-title">年总结报告</div>
+          <div class="card-title">阶段总结</div>
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
@@ -7376,9 +7376,9 @@ var bentoData = {
 };
 
 var bentoCategoryMap = {
-  monthly:   { folder: '02-总结报告', theme: 'monthly',   title: '月总结报告',   pattern: /月总结/i },
-  quarterly: { folder: '02-总结报告', theme: 'quarterly', title: '季度总结报告', pattern: /季度报告|季总结/i },
-  yearly:    { folder: '02-总结报告', theme: 'yearly',    title: '年总结报告',   pattern: /年度报告|年总结/i },
+  monthly:   { folder: '02-日记', theme: 'monthly',   title: '日记', pattern: /^\d{4}-\d{2}\.md$/, sortDesc: true, monthTitle: true },
+  quarterly: { folder: '08-文艺审美/连辞断章', theme: 'quarterly', title: '连辞断章', pattern: null },
+  yearly:    { folder: '02-日记/阶段总结', theme: 'yearly', title: '阶段总结', pattern: null, allowSummary: true },
   reviews:   { folder: '08-文艺审美/书评', theme: 'reviews', title: '书评', pattern: null },
   movie:     { folder: '08-文艺审美/影评', theme: 'movie',   title: '影评', pattern: null },
   travel:    { folder: '08-文艺审美/游记', theme: 'travel',  title: '游记', pattern: null }
@@ -7630,8 +7630,23 @@ async function commitBentoRename(category, oldName, newName) {
   }
 }
 
+/* 旧版把三张总结卡都指向 02-总结报告；该目录已改成 02-日记，覆盖要清掉一次 */
+var BENTO_CFG_VER_KEY = 'zsBentoCfgVer';
+function migrateBentoConfig() {
+  try {
+    if (localStorage.getItem(BENTO_CFG_VER_KEY) === '2') return;
+    var f = readJsonStore(BENTO_FOLDERS_KEY);
+    ['monthly', 'quarterly', 'yearly'].forEach(function (k) { if (f[k] === '02-总结报告') delete f[k]; });
+    writeJsonStore(BENTO_FOLDERS_KEY, f);
+    var t = readJsonStore(BENTO_TITLES_KEY);
+    ['monthly', 'quarterly', 'yearly'].forEach(function (k) { delete t[k]; });
+    writeJsonStore(BENTO_TITLES_KEY, t);
+    localStorage.setItem(BENTO_CFG_VER_KEY, '2');
+  } catch (e) {}
+}
+
 async function loadBentoData() {
-  try { applyBentoFolderOverrides(); applyBentoTitles(); } catch (e) {}
+  try { migrateBentoConfig(); applyBentoFolderOverrides(); applyBentoTitles(); } catch (e) {}
   if (!obsidianDirHandle) {
     loadBentoMockData();
     return;
@@ -7674,12 +7689,18 @@ async function loadBentoCategory(category) {
     var file = await files[i].getFile();
     var content = await file.text();
     if (content.match(/^#\s*README/mi)) continue;
+    if (/^README/i.test(files[i].name)) continue;
     var titleMatch = content.match(/title:\s*(.+)/);
     var title = titleMatch ? titleMatch[1].replace(/^["']|["']$/g, '').trim() : files[i].name.replace('.md', '');
     if (config.pattern && !config.pattern.test(title) && !config.pattern.test(files[i].name)) continue;
-    if (!config.pattern && /月总结|季度报告|年总结|年度报告/i.test(title)) continue;
+    if (!config.pattern && !config.allowSummary && /月总结|季度报告|年总结|年度报告/i.test(title)) continue;
+    if (config.monthTitle) {
+      var mm = /^(\d{4})-(\d{2})$/.exec(title);
+      if (mm) title = mm[1] + '年' + parseInt(mm[2], 10) + '月';
+    }
     items.push({ title: title, content: content, filename: files[i].name });
   }
+  if (config.sortDesc) items.sort(function (a, b) { return b.filename.localeCompare(a.filename); });
   bentoData[category] = items;
   updateBentoCount(category, items.length);
   populateBentoHoverLists(category);
@@ -10829,7 +10850,7 @@ function setNoteStatus(id, msg, ok) {
 async function saveDailyReview() {
   var text = document.getElementById('reviewText').value.trim();
   if (!text) return setNoteStatus('reviewStatus', '请先输入复盘内容', false);
-  var folder = await getObsidianFolder('01-每日日程', true);
+  var folder = await getObsidianFolder('02-日记', true);
   if (!folder) return;
   var now = new Date();
   var dateStr = formatLocalDate(now);
@@ -10842,7 +10863,7 @@ async function saveDailyReview() {
   await writable.write(existing + '## ' + dateStr + '\n\n' + text + '\n\n---\n\n');
   await writable.close();
   localStorage.setItem('dailyReviewDraft_' + dateStr, '');
-  setNoteStatus('reviewStatus', '已保存到 01-每日日程/' + monthKey + '.md', true);
+  setNoteStatus('reviewStatus', '已保存到 02-日记/' + monthKey + '.md', true);
 }
 
 /* ===== 阅读感想 ===== */
