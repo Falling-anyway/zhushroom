@@ -960,6 +960,16 @@
     transform: none;
     outline: none;
   }
+  /* 心情模式：格子变成圆点，大小不变，数字隐藏（日期看 tooltip） */
+  .year-day.dot {
+    border-radius: 50%;
+    font-size: 0;
+    line-height: 0;
+    color: transparent;
+  }
+  .year-legend-box.dot { border-radius: 50%; }
+  /* 没有心情的日子也要能看见一个浅圆点，否则整张图没有骨架 */
+  .year-day.dot.level-0 { background: #eef2ea; }
   /* 完成热度：只跟主色（不跟类目）；level≥2 起用白字保证对比度 */
   .year-day.level-0 { background: var(--tint-soft); color: var(--text); }
   .year-day.level-1, .year-legend-box.level-1 { background: color-mix(in srgb, var(--primary) 20%, var(--card)); color: var(--text); }
@@ -982,6 +992,69 @@
     height: 8px;
     border-radius: 2px;
   }
+  /* 热力图内容切换 */
+  .year-heat-btn {
+    margin-left: 8px;
+    padding: 2px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--sub);
+    font-size: 10px;
+    line-height: 1.5;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .year-heat-btn:hover { border-color: var(--primary); color: var(--text); }
+  .year-heat-menu {
+    position: fixed;
+    z-index: 1200;
+    min-width: 168px;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 6px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    -webkit-backdrop-filter: blur(16px) saturate(1.05);
+    backdrop-filter: blur(16px) saturate(1.05);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .18);
+    display: none;
+  }
+  .year-heat-menu.open { display: block; }
+  .year-heat-label {
+    padding: 6px 8px 3px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .year-heat-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .year-heat-item:hover { background: var(--tint); }
+  .year-heat-item.active { background: var(--tint); font-weight: 600; }
+  .year-heat-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex: 0 0 auto;
+  }
+  .year-heat-sep {
+    height: 1px;
+    margin: 5px 6px;
+    background: var(--line-soft);
+  }
+  .year-legend-name { font-size: 10px; color: var(--muted); margin: 0 2px; }
   .year-tooltip {
     position: fixed;
     background: var(--text);
@@ -1003,7 +1076,17 @@
     align-items: center;
   }
 
-  /* ========== Bento Grid 便当盒布局 ========== */
+  /* 课程被自动选中时闪一下，避免"悄悄改了却没人发现" */
+select.course-auto {
+  animation: courseAutoPulse .85s ease;
+}
+@keyframes courseAutoPulse {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--cat-study) 60%, transparent); }
+  45%  { box-shadow: 0 0 0 5px color-mix(in srgb, var(--cat-study) 26%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+/* ========== Bento Grid 便当盒布局 ========== */
   .bento-area {
     position: relative;
     min-height: 440px;
@@ -1024,6 +1107,31 @@
     opacity: 0;
     pointer-events: none;
   }
+
+  /* 收起中：只留色块，让它缩回自己的格子里 */
+  .bento-card.bento-collapsing {
+    opacity: 1 !important;
+    pointer-events: none;
+    z-index: 30;
+    will-change: transform;
+  }
+  .bento-card.bento-collapsing .card-info,
+  .bento-card.bento-collapsing .card-hover-list,
+  .bento-card.bento-collapsing .bento-add {
+    opacity: 0 !important;
+  }
+  /* 收起的第一步：正文先淡出 */
+  .bento-card.bento-collapsing .card-expanded-content {
+    opacity: 0 !important;
+    transition: opacity .2s ease;
+  }
+  /* 展开：从小格子放大到满格的过程中先不显示正文，放大完再淡入 */
+  .bento-card.bento-expanding .card-expanded-content {
+    opacity: 0 !important;
+    animation: none !important;
+  }
+  /* 收完了让标题和数字淡回来（不硬切） */
+  .bento-card .card-info { transition: opacity .24s ease; }
 
   .bento-card {
     border-radius: 12px;
@@ -1172,6 +1280,7 @@
     z-index: 3;
   }
   .bento-card:hover .bento-add { opacity: .85; }
+  .bento-card.expanded .bento-add { display: none; }   /* 打开某一篇时不显示「+」 */
   .bento-add:hover { opacity: 1; background: color-mix(in srgb, currentColor 26%, transparent); }
   .bento-add:active { transform: scale(.92); }
 
@@ -1293,7 +1402,7 @@
     padding: 24px;
     cursor: default;
     overflow-y: auto;
-    transform: none !important;
+    transform: none;
   }
   .bento-card.expanded .card-info { display: none; }
   .bento-card.expanded .card-hover-list { display: none; }
@@ -2006,9 +2115,10 @@
   /* 设置：左侧选项卡 */
   .modal.wide { width: 620px; }
   .settings-layout { display: flex; gap: 16px; margin-top: 4px; }
-  .settings-tabs { flex: 0 0 92px; display: flex; flex-direction: column; gap: 2px; }
+  .settings-tabs { flex: 0 0 auto; min-width: 104px; display: flex; flex-direction: column; gap: 2px; }
   .settings-tab {
     text-align: left;
+    white-space: nowrap;
     padding: 8px 10px;
     border: none;
     border-radius: 8px;
@@ -2022,6 +2132,28 @@
   .settings-tab:hover { background: var(--tint); }
   .settings-tab.active { background: var(--primary); color: #fff; font-weight: 600; }
   .settings-body { flex: 1; min-width: 0; }
+  .settings-pass-row { display: flex; gap: 8px; align-items: center; }
+  .settings-pass-row input { flex: 1 1 auto; min-width: 0; }
+  .settings-mini-btn {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--neutral-strong);
+    background: var(--neutral);
+    color: var(--sub);
+    font-size: var(--fs-12);
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.18s, color 0.18s;
+  }
+  .settings-mini-btn:hover { background: var(--neutral-strong); }
+  .settings-acct-actions { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
+  .settings-acct-actions .btn-save,
+  .settings-acct-actions .btn-cancel { padding: 7px 18px; border-radius: 8px; border: none; font-size: var(--fs-13); font-family: inherit; cursor: pointer; }
+  .settings-acct-actions .btn-save { background: var(--primary); color: #fff; }
+  .settings-acct-actions .btn-save:hover { background: var(--primary-dark); }
+  .settings-acct-actions .btn-cancel { background: var(--neutral); color: var(--sub); }
+  .settings-acct-actions .btn-cancel:hover { background: var(--neutral-strong); }
   .settings-pane { min-height: 230px; }
   .modal .btn-row button {
     padding: 8px 20px;
@@ -3200,6 +3332,22 @@
   .note-save-btn { margin-left: auto; padding: 8px 20px; border: none; border-radius: 8px;
     background: var(--primary); color: #fff; font-size: var(--fs-14); cursor: pointer; transition: background .2s; }
   .note-save-btn:hover { background: var(--primary-dark); }
+  /* ===== 五年日记 ===== */
+  .fiveyear-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+  .fiveyear-theme-line { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 220px; }
+  .fiveyear-label { font-size: var(--fs-13); color: var(--sub); white-space: nowrap; }
+  .fiveyear-theme-line .note-input { flex: 1; width: auto; }
+  .fiveyear-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 0; }
+  .fiveyear-nav .month-label { min-width: 118px; text-align: center; font-size: var(--fs-13); color: var(--text); }
+  .fiveyear-row { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .fiveyear-row:first-child { border-top: none; }
+  .fiveyear-year { width: 44px; flex: none; font-size: var(--fs-13); font-weight: 600; color: var(--sub); padding-top: 8px; }
+  .fiveyear-row.editable .fiveyear-year { color: var(--text); }
+  .fiveyear-input { flex: 1; width: 100%; resize: none; overflow: hidden; padding: 8px 12px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text);
+    font-family: inherit; font-size: var(--fs-14); line-height: 1.6; box-sizing: border-box; }
+  .fiveyear-input:focus { outline: none; border-color: var(--primary); }
+  .fiveyear-input[readonly] { background: transparent; border-color: transparent; color: var(--sub); padding-left: 0; }
   /* ===== 全局轻提示 ===== */
   .toast-host {
     position: fixed;
@@ -3241,7 +3389,7 @@
   }
   .toast-link:hover { color: #F7E2A6; }
   /* 气泡默认不接收点击（toast-host 是 pointer-events:none），带链接时才放开 */
-  .toast.has-link { pointer-events: auto; }
+  .toast.has-link { pointer-events: auto; }
   /* ===== 同步加载遮罩：模糊背景 + 跳动的蘑菇 + 半透明加载条 ===== */
   .zj-load {
     position: fixed;
@@ -4000,7 +4148,7 @@
 
   /* 吸顶移到 .bar-row */
   /* 点左侧「区块」图标跳转时，给吸顶横条留出位置，标题不会被压在横条下面 */
-#ddlSection, #projectSection, #secHabit, #secMood, #secReview, #secChart { scroll-margin-top: 70px; }
+#ddlSection, #projectSection, #secHabit, #secMood, #secReview, #secFiveYear, #secChart { scroll-margin-top: 70px; }
   .bar-row.is-stuck .sync-bar {
     border-radius: 0 0 12px 12px;
     box-shadow: 0 6px 18px color-mix(in srgb, var(--text) 12%, transparent);
@@ -4070,6 +4218,7 @@
     <button class="rail-item" type="button" data-target="secHabit" onclick="railScrollTo('secHabit')" title="习惯打卡"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span>习惯打卡</span></button>
     <button class="rail-item" type="button" data-target="secMood" onclick="railScrollTo('secMood')" title="每日心情"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg><span>每日心情</span></button>
     <button class="rail-item" type="button" data-target="secReview" onclick="railScrollTo('secReview')" title="每日复盘"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16z"/></svg><span>每日复盘</span></button>
+    <button class="rail-item" type="button" data-target="secFiveYear" onclick="railScrollTo('secFiveYear')" title="五年日记"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>五年日记</span></button>
     <button class="rail-item" type="button" data-target="secChart" onclick="railScrollTo('secChart')" title="完成统计"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>完成统计</span></button>
   </div>
   <div class="rail-foot">
@@ -4345,6 +4494,28 @@
   </div>
 </div>
 
+<!-- 五年日记 -->
+<div class="section-title" id="secFiveYear">五年日记</div>
+<div class="note-section">
+  <div class="fiveyear-top">
+    <div class="fiveyear-theme-line">
+      <label class="fiveyear-label" for="fiveYearTheme">主题</label>
+      <input type="text" id="fiveYearTheme" class="note-input" placeholder="给这一天写个主题（同一天共用）">
+    </div>
+    <div class="habit-month-nav fiveyear-nav">
+      <button type="button" onclick="changeFiveYearDay(-1)">← 前一天</button>
+      <span class="month-label" id="fiveYearDateLabel"></span>
+      <button type="button" onclick="changeFiveYearDay(1)">后一天 →</button>
+      <button type="button" onclick="goFiveYearToday()">今天</button>
+    </div>
+  </div>
+  <div id="fiveYearRows"></div>
+  <div class="note-actions">
+    <span class="note-status" id="fiveYearStatus"></span>
+    <button class="note-save-btn" onclick="saveFiveYearDiary()">先写到这</button>
+  </div>
+</div>
+
 <!-- 阅读感想：仅当今天有阅读学习任务时显示 -->
 <div id="readingSection" style="display:none">
   <div class="section-title">阅读感想</div>
@@ -4479,8 +4650,29 @@
         <button class="settings-tab" type="button" data-tab="display" onclick="switchSettingsTab('display')">外观与显示</button>
         <button class="settings-tab" type="button" data-tab="calendar" onclick="switchSettingsTab('calendar')">日历与视图</button>
         <button class="settings-tab" type="button" data-tab="data" onclick="switchSettingsTab('data')"><span id="settingsSyncTabLabel">数据与同步</span></button>
+        <button class="settings-tab" type="button" data-tab="account" onclick="switchSettingsTab('account')">账号与安全</button>
       </div>
       <div class="settings-body">
+        <div class="settings-pane" data-pane="account">
+
+          <label class="settings-label">浙大通行证</label>
+          <input type="text" id="optZjuUser" placeholder="学号 / 工号" autocomplete="username">
+          <div class="setting-hint">账号和密码只存在本机的同步助手里（D:\zju-sync\zju-account.json），不上传任何地方</div>
+
+          <label class="settings-label">密码</label>
+          <div class="settings-pass-row">
+            <input type="password" id="optZjuPass" placeholder="统一身份认证密码" autocomplete="current-password">
+            <button class="settings-mini-btn" type="button" id="optZjuPassToggle" onclick="toggleZjuPass()">显示</button>
+          </div>
+
+          <div class="settings-acct-actions">
+            <button class="btn-save" type="button" onclick="saveZjuAccount()">保存</button>
+            <button class="btn-cancel" type="button" onclick="clearZjuAccount()">清除</button>
+            <span class="setting-hint" id="zjuAcctStatus" style="margin:0"></span>
+          </div>
+          <div class="setting-hint">存了之后，同步学在浙大时助教会用它自动登录，不用再手动登录；没存就还是弹登录窗口。</div>
+        </div>
+
         <div class="settings-pane" data-pane="general">
 
           <label class="settings-label">称呼</label>
@@ -5520,6 +5712,87 @@ function switchSettingsTab(name) {
   });
 }
 
+/* ===== 学在浙大账号（存在同步助手里，页面不落盘） ===== */
+function zjuAccountUrl() { return ZJU_LOGIN_SHIM + '/account'; }
+
+function setZjuAcctStatus(text, ok) {
+  var el = document.getElementById('zjuAcctStatus');
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.color = ok === false ? 'var(--ddl-overdue)' : '';
+}
+
+function toggleZjuPass() {
+  var input = document.getElementById('optZjuPass');
+  var btn = document.getElementById('optZjuPassToggle');
+  if (!input) return;
+  var showing = input.type === 'text';
+  input.type = showing ? 'password' : 'text';
+  if (btn) btn.textContent = showing ? '显示' : '隐藏';
+}
+
+async function loadZjuAccount() {
+  setZjuAcctStatus('读取中…');
+  var ctrl = new AbortController();
+  var timer = setTimeout(function () { ctrl.abort(); }, 3000);
+  try {
+    var res = await fetch(zjuAccountUrl(), { cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var d = await res.json();
+    var user = (d && d.user) || '';
+    var inp = document.getElementById('optZjuUser');
+    if (inp && user) inp.value = user;
+    var pw = document.getElementById('optZjuPass');
+    if (pw) { pw.value = ''; pw.placeholder = d && d.hasPass ? '已保存（要改就重新输入）' : '统一身份认证密码'; }
+    setZjuAcctStatus(d && d.hasAccount ? '已保存：同步时会自动登录' : '还没保存：同步时会弹登录窗口', true);
+  } catch (e) {
+    clearTimeout(timer);
+    setZjuAcctStatus('同步助手没在运行，账号存不进去', false);
+  }
+}
+
+async function saveZjuAccount() {
+  var u = (document.getElementById('optZjuUser') || {}).value || '';
+  var p = (document.getElementById('optZjuPass') || {}).value || '';
+  u = u.trim();
+  if (!u) { setZjuAcctStatus('先填学号 / 工号', false); return; }
+  if (!p) { setZjuAcctStatus('需要重新输入一次密码才能保存', false); return; }
+  setZjuAcctStatus('保存中…');
+  try {
+    var res = await fetch(zjuAccountUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user: u, pass: p })
+    });
+    var d = await res.json();
+    if (!d || !d.ok) throw new Error((d && d.error) || '保存失败');
+    var pw = document.getElementById('optZjuPass');
+    if (pw) { pw.value = ''; pw.placeholder = '已保存（要改就重新输入）'; }
+    setZjuAcctStatus('已保存：同步时会自动登录', true);
+  } catch (e) {
+    setZjuAcctStatus('存不进去：' + (e && e.message ? e.message : '同步助手没在运行'), false);
+  }
+}
+
+async function clearZjuAccount() {
+  setZjuAcctStatus('清除中…');
+  try {
+    var res = await fetch(zjuAccountUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ clear: true })
+    });
+    var d = await res.json();
+    if (!d || !d.ok) throw new Error((d && d.error) || '清除失败');
+    var pw = document.getElementById('optZjuPass');
+    if (pw) { pw.value = ''; pw.placeholder = '统一身份认证密码'; }
+    setZjuAcctStatus('已清除：同步时会弹登录窗口', true);
+  } catch (e) {
+    setZjuAcctStatus('清不掉：' + (e && e.message ? e.message : '同步助手没在运行'), false);
+  }
+}
+
 /* ===== 左侧导航 + 右侧统计（方案 D） ===== */
 function setRailActive(view) {
   document.querySelectorAll('.app-rail .rail-item[data-view]').forEach(function(b) {
@@ -6132,6 +6405,7 @@ function setLogo(kind) {
 function openSettings() {
   var s = loadSettings();
   applyLogoUI();
+  try { loadZjuAccount(); } catch (e) {}
   try { refreshStoreUI(); } catch (e) {}
   document.getElementById('settingsOverlay').classList.add('active');
   var rfh = document.getElementById('recentFoldersHint');
@@ -7181,23 +7455,172 @@ function render() {
   startNowLineTimer();
 }
 
+function yearHeatModeGet() {
+  try { return localStorage.getItem('zsYearHeatMode') || 'done'; } catch (e) { return 'done'; }
+}
+
+function yearHeatModeLabel(mode) {
+  if (mode === 'mood') return '心情';
+  if (mode.indexOf('habit:') === 0) return mode.slice(6);
+  return '完成日程';
+}
+
+function yearHeatModeSet(mode) {
+  try { localStorage.setItem('zsYearHeatMode', mode); } catch (e) {}
+  closeYearHeatMenu();
+  renderYearView();
+}
+
+/* 年视图心情格：保留原有色相，只降饱和度、提明度
+   高兴 #457635 → H105 S29 L56；难过 #7FA8AC → H185 S16 L56；
+   劳累 #8fa888 → H107 S12 L56（保持灰色）；生气 #b0605a → H4 S26 L56。
+   四色明度一致，靠色相 + 饱和度区分。 */
+var YEAR_MOOD_FILL = {
+  happy: '#7faf6f',
+  sad:   '#7d9ea1',
+  tired: '#879c82',
+  angry: '#ac7571'
+};
+function yearMoodBg(key) {
+  return YEAR_MOOD_FILL[key] || moodColorOf(key) || 'var(--muted)';
+}
+
+function closeYearHeatMenu() {
+  var menu = document.getElementById('yearHeatMenu');
+  if (menu) menu.classList.remove('open');
+}
+
+function openYearHeatMenu() {
+  var btn = document.getElementById('yearHeatBtn');
+  if (!btn) return;
+  var menu = document.getElementById('yearHeatMenu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'yearHeatMenu';
+    menu.className = 'year-heat-menu';
+    document.body.appendChild(menu);
+  }
+  if (menu.classList.contains('open')) { closeYearHeatMenu(); return; }
+  if (Date.now() - (openYearHeatMenu._at || 0) < 200) return;
+  openYearHeatMenu._at = Date.now();
+
+  var mode = yearHeatModeGet();
+  var habits = loadHabits();
+  menu.innerHTML = '';
+
+  function addItem(value, label, color) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'year-heat-item' + (mode === value ? ' active' : '');
+    b.dataset.mode = value;
+    if (color) {
+      var dot = document.createElement('span');
+      dot.className = 'year-heat-dot';
+      dot.style.background = color;
+      b.appendChild(dot);
+    }
+    var t = document.createElement('span');
+    t.textContent = label;
+    b.appendChild(t);
+    b.addEventListener('click', function () { yearHeatModeSet(value); });
+    menu.appendChild(b);
+  }
+  function addLabel(text) {
+    var d = document.createElement('div');
+    d.className = 'year-heat-label';
+    d.textContent = text;
+    menu.appendChild(d);
+  }
+  function addSep() {
+    var d = document.createElement('div');
+    d.className = 'year-heat-sep';
+    menu.appendChild(d);
+  }
+
+  addItem('done', '完成日程数', 'var(--primary)');
+  addLabel('习惯打卡');
+  if (habits.length) {
+    habits.forEach(function (h, idx) { addItem('habit:' + h, h, habitColorOf(h, idx)); });
+  } else {
+    addLabel('　还没有添加习惯');
+  }
+  addSep();
+  addItem('mood', '心情', 'var(--cat-exercise)');
+
+  var rect = btn.getBoundingClientRect();
+  menu.classList.add('open');
+  var mw = menu.offsetWidth;
+  var mh = menu.offsetHeight;
+  var left = Math.min(rect.left, window.innerWidth - mw - 10);
+  var top = rect.bottom + 6;
+  if (top + mh > window.innerHeight - 10) top = Math.max(10, rect.top - mh - 6);
+  menu.style.left = Math.max(10, left) + 'px';
+  menu.style.top = top + 'px';
+
+  document.addEventListener('pointerdown', yearHeatOutside, true);
+  document.addEventListener('keydown', yearHeatEsc, true);
+}
+
+function yearHeatOutside(ev) {
+  var menu = document.getElementById('yearHeatMenu');
+  var btn = document.getElementById('yearHeatBtn');
+  if (!menu || !menu.classList.contains('open')) return;
+  if (menu.contains(ev.target) || (btn && btn.contains(ev.target))) return;
+  if (Date.now() - (openYearHeatMenu._at || 0) < 150) return;
+  closeYearHeatMenu();
+}
+
+function yearHeatEsc(ev) {
+  if (ev.key !== 'Escape') return;
+  var menu = document.getElementById('yearHeatMenu');
+  if (!menu || !menu.classList.contains('open')) return;
+  ev.stopPropagation();
+  closeYearHeatMenu();
+}
+
 function renderYearView() {
   var container = document.getElementById('yearCalendar');
   if (!container) return;
   var year = new Date().getFullYear() + yearOffset;
   var events = loadEvents();
-  var dayCounts = {};
+  var mode = yearHeatModeGet();
+  var isHabit = mode.indexOf('habit:') === 0;
+  var habitName = isHabit ? mode.slice(6) : '';
+  var habits = loadHabits();
+  if (isHabit && habits.indexOf(habitName) < 0) { mode = 'done'; isHabit = false; }
+  var dayValues = {};
   var maxCount = 1;
-  for (var date in events) {
-    var d = new Date(date + 'T00:00:00');
-    if (d.getFullYear() === year) {
-      var count = events[date].filter(function(ev) { return ev.done && !ev.isDDL; }).length;
-      if (count > 0) {
-        dayCounts[date] = count;
-        if (count > maxCount) maxCount = count;
+
+  if (mode === 'mood') {
+    var moodRec = loadMoodRecords();
+    for (var mk in moodRec) {
+      if (!moodRec[mk]) continue;
+      if (mk.slice(0, 4) !== String(year)) continue;
+      dayValues[mk] = moodRec[mk];
+    }
+  } else if (isHabit) {
+    var habitRec = loadHabitRecords();
+    var prefix = habitName + '_';
+    for (var hk in habitRec) {
+      if (!habitRec[hk]) continue;
+      if (hk.indexOf(prefix) !== 0) continue;
+      var hd = hk.slice(prefix.length);
+      if (hd.slice(0, 4) !== String(year)) continue;
+      dayValues[hd] = 1;
+    }
+  } else {
+    for (var date in events) {
+      var d = new Date(date + 'T00:00:00');
+      if (d.getFullYear() === year) {
+        var count = events[date].filter(function(ev) { return ev.done && !ev.isDDL; }).length;
+        if (count > 0) {
+          dayValues[date] = count;
+          if (count > maxCount) maxCount = count;
+        }
       }
     }
   }
+
   var WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
   var MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
   var yearLabelEl = document.getElementById('yearNavLabel');
@@ -7217,34 +7640,76 @@ function renderYearView() {
     for (var i = 0; i < startOffset; i++) {
       html += '<div class="year-day empty"></div>';
     }
-    for (var d = 1; d <= lastDay.getDate(); d++) {
-      var dateStr = year + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-      var count = dayCounts[dateStr] || 0;
-      var level = count === 0 ? 0 : count <= 2 ? 1 : count <= 4 ? 2 : count <= 6 ? 3 : count <= 8 ? 4 : 5;
-      html += '<div class="year-day level-' + level + '" data-date="' + dateStr + '" data-count="' + count + '">' + d + '</div>';
+    for (var d2 = 1; d2 <= lastDay.getDate(); d2++) {
+      var dateStr = year + '-' + String(m + 1).padStart(2, '0') + '-' + String(d2).padStart(2, '0');
+      var value = dayValues[dateStr];
+      var cls = 'year-day';
+      var style = '';
+      var tip = dateStr;
+      if (mode === 'mood') {
+        cls += ' dot';
+        if (value) {
+          style = ' style="background:' + yearMoodBg(value) + ';color:#fff"';
+          tip = dateStr + '：' + (moodLabelOf(value) || value);
+        } else {
+          cls += ' level-0';
+          tip = dateStr + '：没记心情';
+        }
+      } else if (isHabit) {
+        if (value) {
+          style = ' style="background:' + habitColorOf(habitName, habits.indexOf(habitName)) + ';color:#fff"';
+          tip = dateStr + '：已打卡 · ' + habitName;
+        } else {
+          cls += ' level-0';
+          tip = dateStr + '：没打卡';
+        }
+      } else {
+        var count2 = value || 0;
+        var level = count2 === 0 ? 0 : count2 <= 2 ? 1 : count2 <= 4 ? 2 : count2 <= 6 ? 3 : count2 <= 8 ? 4 : 5;
+        cls += ' level-' + level;
+        tip = dateStr + '：' + count2 + ' 个任务完成';
+      }
+      html += '<div class="' + cls + '" data-date="' + dateStr + '" data-tip="' + escapeHtml(tip) + '"' + style + '>' + d2 + '</div>';
     }
     html += '</div></div>';
   }
   html += '</div>';
+
+  /* 图例：跟着模式换 */
   html += '<div class="year-legend">';
-  html += '<span>少</span>';
-  /* 图例色块与 .year-day.level-* 共用同一组颜色，避免图例与格子不同色 */
-  html += '<div class="year-legend-box level-0"></div>';
-  html += '<div class="year-legend-box level-1"></div>';
-  html += '<div class="year-legend-box level-2"></div>';
-  html += '<div class="year-legend-box level-3"></div>';
-  html += '<div class="year-legend-box level-4"></div>';
-  html += '<div class="year-legend-box level-5"></div>';
-  html += '<span>多</span>';
+  if (mode === 'mood') {
+    getMoods().forEach(function(mo) {
+      html += '<span class="year-legend-box dot" style="background:' + yearMoodBg(mo.key) + '"></span>';
+      html += '<span class="year-legend-name">' + escapeHtml(mo.name) + '</span>';
+    });
+  } else if (isHabit) {
+    var hc = habitColorOf(habitName, habits.indexOf(habitName));
+    html += '<span class="year-legend-box" style="background:' + hc + '"></span>';
+    html += '<span class="year-legend-name">done</span>';
+  } else {
+    html += '<span>少</span>';
+    /* 图例色块与 .year-day.level-* 共用同一组颜色，避免图例与格子不同色 */
+    html += '<div class="year-legend-box level-0"></div>';
+    html += '<div class="year-legend-box level-1"></div>';
+    html += '<div class="year-legend-box level-2"></div>';
+    html += '<div class="year-legend-box level-3"></div>';
+    html += '<div class="year-legend-box level-4"></div>';
+    html += '<div class="year-legend-box level-5"></div>';
+    html += '<span>多</span>';
+  }
+  html += '<button class="year-heat-btn" id="yearHeatBtn" type="button" title="切换热力图显示的内容">'
+    + escapeHtml(yearHeatModeLabel(mode)) + ' ▾</button>';
   html += '</div>';
   html += '<div class="year-tooltip" id="yearTooltip"></div>';
   container.innerHTML = html;
+
+  var heatBtn = document.getElementById('yearHeatBtn');
+  if (heatBtn) heatBtn.addEventListener('click', function(ev) { ev.stopPropagation(); openYearHeatMenu(); });
+
   var tooltip = document.getElementById('yearTooltip');
   container.querySelectorAll('.year-day[data-date]').forEach(function(el) {
-    el.addEventListener('mouseenter', function(e) {
-      var date = el.dataset.date;
-      var count = el.dataset.count;
-      tooltip.textContent = date + ': ' + count + ' 个任务完成';
+    el.addEventListener('mouseenter', function() {
+      tooltip.textContent = el.dataset.tip || el.dataset.date;
       tooltip.style.display = 'block';
       var rect = el.getBoundingClientRect();
       tooltip.style.left = rect.left + rect.width / 2 - tooltip.offsetWidth / 2 + 'px';
@@ -7932,12 +8397,47 @@ function openBentoItem(category, index) {
   expandBentoCard(card);
 }
 
+/* 展开：从小格子放大到满格（与收起同一套 0.24s 曲线），放大完正文再淡入 */
 function expandBentoCard(card) {
   var grid = document.getElementById('bentoGrid');
+  var running = grid.querySelector('.bento-card.bento-collapsing');
+  if (running) finishBentoCollapse(running);
+  var expanding = grid.querySelector('.bento-card.bento-expanding');
+  if (expanding) finishBentoExpand(expanding);
+
+  var first = card.getBoundingClientRect();
+
   card.classList.add('expanded');
   grid.classList.add('has-expanded');
+
+  var last = card.getBoundingClientRect();
+  var dx = first.left - last.left;
+  var dy = first.top - last.top;
+  var sx = first.width / Math.max(1, last.width);
+  var sy = first.height / Math.max(1, last.height);
+
+  card.classList.add('bento-expanding');
+  card.style.transformOrigin = 'top left';
+  card.style.transition = 'none';
+  card.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')';
+  void card.offsetWidth;
+  card.style.transition = 'transform .24s cubic-bezier(.2, .8, .3, 1)';
+  card.style.transform = 'translate(0,0) scale(1,1)';
+
   bentoOpenedAt = Date.now();
+  if (bentoExpandTimer) clearTimeout(bentoExpandTimer);
+  bentoExpandTimer = setTimeout(function () { finishBentoExpand(card); }, 260);
 }
+
+function finishBentoExpand(card) {
+  if (bentoExpandTimer) { clearTimeout(bentoExpandTimer); bentoExpandTimer = null; }
+  if (!card) return;
+  card.classList.remove('bento-expanding');
+  card.style.transition = '';
+  card.style.transform = '';
+  card.style.transformOrigin = '';
+}
+var bentoExpandTimer = null;
 
 /* 点卡片外面的空白处收回（替代右上角的 ✕） */
 var bentoOpenedAt = 0;
@@ -7961,16 +8461,73 @@ document.addEventListener('keydown', function (ev) {
   }
 }, true);
 
+/* 收起第一步：正文淡出 → 再缩回格子 */
 function collapseBentoCard() {
   var grid = document.getElementById('bentoGrid');
+  if (!grid) return;
+  var running = grid.querySelector('.bento-card.bento-collapsing');
   var expanded = grid.querySelector('.bento-card.expanded');
-  if (expanded) {
-    expanded.classList.remove('expanded');
-    expanded.querySelector('.card-expanded-content').innerHTML = '';
+  if (!expanded) {
+    if (running) finishBentoCollapse(running);
+    grid.classList.remove('has-expanded');
+    currentBentoCategory = null;
+    return;
   }
-  grid.classList.remove('has-expanded');
+  if (running) finishBentoCollapse(running);
+  var growing = grid.querySelector('.bento-card.bento-expanding');
+  if (growing) finishBentoExpand(growing);
+
   currentBentoCategory = null;
+  expanded.classList.add('bento-collapsing');   /* 正文开始淡出 */
+  if (bentoCollapseTimer) clearTimeout(bentoCollapseTimer);
+  bentoCollapseTimer = setTimeout(function () { bentoShrinkBack(expanded); }, 190);
 }
+
+/* 收起第二步：FLIP 缩回自己的格子 */
+function bentoShrinkBack(expanded) {
+  var grid = document.getElementById('bentoGrid');
+  if (!grid || !expanded || !expanded.classList.contains('expanded')) return;
+
+  var first = expanded.getBoundingClientRect();
+
+  expanded.classList.remove('expanded');
+  grid.classList.remove('has-expanded');   /* 其它卡片靠各自的 opacity 过渡淡回来 */
+  expanded.classList.add('bento-collapsing');
+
+  var last = expanded.getBoundingClientRect();
+  var dx = first.left - last.left;
+  var dy = first.top - last.top;
+  var sx = first.width / Math.max(1, last.width);
+  var sy = first.height / Math.max(1, last.height);
+
+  expanded.style.transformOrigin = 'top left';
+  expanded.style.transition = 'none';
+  expanded.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')';
+  void expanded.offsetWidth;               /* 先落到起始帧，再启动过渡 */
+  expanded.style.transition = 'transform .24s cubic-bezier(.2, .8, .3, 1)';
+  expanded.style.transform = 'translate(0,0) scale(1,1)';
+
+  /* 动画一结束就撤掉 collapsing（让标题/数字的 opacity 过渡自己淡回来） */
+  bentoCollapseTimer = setTimeout(function () { finishBentoCollapse(expanded); }, 300);
+}
+
+function finishBentoCollapse(card) {
+  if (bentoCollapseTimer) { clearTimeout(bentoCollapseTimer); bentoCollapseTimer = null; }
+  if (!card) return;
+  card.classList.remove('bento-collapsing');
+  if (card.classList.contains('expanded')) {
+    card.classList.remove('expanded');
+    var g = document.getElementById('bentoGrid');
+    if (g) g.classList.remove('has-expanded');
+  }
+  card.style.transition = '';
+  card.style.transform = '';
+  card.style.transformOrigin = '';
+  card.style.zIndex = '';
+  var inner = card.querySelector('.card-expanded-content');
+  if (inner) inner.innerHTML = '';
+}
+var bentoCollapseTimer = null;
 
 function renderBentoContent(item) {
   var content = item.content;
@@ -8372,6 +8929,7 @@ function openAddModal(dateStr) {
   updateProjectOptions();
   loadCourseOptions('');
   updateCourseRow();
+  try { resetCourseAuto(); } catch (e) {}
   switchModalTab('event');
   try { resetRepeatPicker(document.getElementById('eventDate').value); } catch (e) {}
   document.getElementById('modalOverlay').classList.add('active');
@@ -8414,6 +8972,7 @@ function openEditModal(dateStr, idx) {
   updateProjectOptions();
   loadCourseOptions(ev.course || '');
   updateCourseRow();
+  try { resetCourseAuto(); } catch (e) {}
   switchModalTab(ev.isDDL ? 'ddl' : 'event', true);
   try {
     resetRepeatPicker(dateStr);
@@ -8747,8 +9306,12 @@ function saveEvent() {
       courseName = prevEv.course;
     }
   }
+  /* 刚刚自动认出来的那个词，不在标题里再说一遍 */
+  if (courseName && courseAuto && courseAuto.lastMention && !courseAuto.manual) {
+    content = stripCourseMention(content, courseAuto.lastMention);
+  }
   if (courseName && content.indexOf(courseName + ' ') !== 0) {
-    content = courseName + ' ' + content;
+    content = (courseName + ' ' + content).trim();
   }
   const isProject = isDDLTab ? 'no' : document.getElementById('eventIsProject').value;
   const projectName = (!isDDLTab && isProject === 'yes') ? document.getElementById('eventProjectName').value.trim() : null;
@@ -10824,10 +11387,12 @@ function connectObsidianBridge() {
       try { await mdReconcileMood(true, true); } catch (e) { console.warn('[桥] 拉取心情失败', e); }
       try { await mdReconcileHabits(true, true); } catch (e) { console.warn('[桥] 拉取习惯失败', e); }
       try { render(); } catch (e) {}
+      try { refreshCourseOptionsIfOpen(); } catch (e) {}
     })();
   }
   try { loadBentoData(); } catch (e) {}
   try { mdSyncAfterConnect(); } catch (e) {}
+  try { if (window.reloadFiveYear) window.reloadFiveYear(); } catch (e) {}
 
   try { refreshRecentNotes(); } catch (e) {}
   /* 切回窗口时刷新一次（Obsidian 里刚打开过的笔记会变），限流 10 秒 */
@@ -11252,8 +11817,8 @@ function endLoading() {
     el.classList.remove('on');
     zjFlushAfterLoading();
   }, hold + 200);
-}
-/* ===== 删除后可撤销：底部胶囊「该事项已删除  恢复」 =====
+}
+/* ===== 删除后可撤销：底部胶囊「该事项已删除  恢复」 =====
 
    最多同时挂 3 条：最新的在最下面，旧的被顶上去并降一点透明度 */
 var undoQueue = [];
@@ -11734,22 +12299,186 @@ async function getCourseNames() {
     } catch (e2) { /* 没有缓存文件 */ }
   }
 
-  if (!names.length) {
+  /* 事件里出现过的课程总要加上（服务没开、没缓存文件时就靠它） */
+  try {
     var evs = loadEvents();
     Object.keys(evs).forEach(function(d) {
       (evs[d] || []).forEach(function(ev) {
         if (ev && ev.course && names.indexOf(ev.course) < 0) names.push(ev.course);
       });
     });
-  }
+  } catch (e3) { /* 事件还没加载好就下次再算 */ }
 
   names.sort(function(a, b) { return String(a).localeCompare(String(b), 'zh'); });
-  zjuCourseList = names;
+  /* 空列表不缓存：否则页面刚加载、事件还没到位时会把空数组永远记住 */
+  if (names.length) zjuCourseList = names;
   return names;
+}
+
+/* ===== 内容里打了课程名/简称 → 自动选中课程下拉 ===== */
+var COURSE_ALIAS_RULES = [
+  [/^大学物理实验/, ['大物实验', '物理实验']],
+  [/^大学物理/, ['大物', '物理']],
+  [/^概率论/, ['概统', '概率论']],
+  [/^马克思主义基本原理/, ['马原', '马克思']],
+  [/^复变函数/, ['复变']],
+  [/^理论力学/, ['理力']],
+  [/^工程材料/, ['工材']],
+  [/^世界经济导论/, ['世经']],
+  [/^机器人基础实验/, ['机基', '机器人实验']],
+  [/^体育与心理健康/, ['体心', '体育心']],
+  [/^跆拳道/, ['跆拳道']],
+  [/^大学英语/, ['大英']],
+  [/^毛泽东思想/, ['毛概']],
+  [/^习近平新时代中国特色社会主义思想/, ['习概']],
+  [/^数据结构/, ['数构']],
+  [/^操作系统/, ['操统']]
+];
+
+var courseAuto = { manual: false, lastAuto: '', wired: false, touched: false, lastMention: '' };
+
+function courseCompact(s) {
+  return String(s || '').replace(/\s+/g, '').toLowerCase();
+}
+
+/* 一门课能被哪些写法命中（只留长度 >= 2 的） */
+function courseMatchKeys(name) {
+  var keys = [];
+  function add(k) {
+    k = courseCompact(k);
+    if (k.length >= 2 && keys.indexOf(k) < 0) keys.push(k);
+  }
+  var full = courseCompact(name);
+  add(full);
+
+  /* 去掉括号里的内容、末尾的「第x周…」、末尾数字与罗马数字、连接词 */
+  var base = full
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .replace(/第?[0-9一二三四五六七八九十\-–—+]+周.*$/, '')
+    .replace(/[0-9]+$/g, '')
+    .replace(/[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅰⅱⅲⅳⅴⅵⅶⅷⅸⅹ]/g, '')
+    .replace(/(打卡|作业|复习|小测|补课|答疑)$/g, '')
+    .replace(/[与和及的了]/g, '');
+  add(base);
+
+  /* 常见简称：只取第一条命中的规则，避免「大物」同时挂在 大学物理 和 大学物理实验 上 */
+  for (var i = 0; i < COURSE_ALIAS_RULES.length; i++) {
+    if (COURSE_ALIAS_RULES[i][0].test(full)) {
+      COURSE_ALIAS_RULES[i][1].forEach(add);
+      break;
+    }
+  }
+  return keys;
+}
+
+/* 从一段话里找最长的课程命中，返回课程名或 '' */
+function detectCourse(text, sel) {
+  var t = courseCompact(text);
+  if (!t || !sel) return null;
+  var best = null, bestLen = 0, bestName = '';
+  for (var i = 0; i < sel.options.length; i++) {
+    var name = sel.options[i].value;
+    if (!name) continue;
+    var keys = courseMatchKeys(name);
+    for (var j = 0; j < keys.length; j++) {
+      var k = keys[j];
+      if (k.length < 2 || t.indexOf(k) < 0) continue;
+      /* 命中越长的写法越可信；一样长时优先课程名更短的（"物理" → 大学物理 而不是 大学物理实验） */
+      if (k.length > bestLen || (k.length === bestLen && name.length < bestName.length)) {
+        best = { name: name, key: k }; bestLen = k.length; bestName = name;
+      }
+    }
+  }
+  return best;
+}
+
+/* 把「内容」里已经点出来的课程名/简称去掉，避免和自动加的前缀重复 */
+function stripCourseMention(text, mention) {
+  if (!text || !mention) return text;
+  var pat = String(mention).split('').map(function(ch) {
+    return ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }).join('\\s*');
+  var re;
+  try { re = new RegExp(pat, 'i'); } catch (e) { return text; }
+  if (!re.test(text)) return text;
+  return text.replace(re, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+function flashCourseSelect(sel) {
+  if (!sel) return;
+  sel.classList.remove('course-auto');
+  void sel.offsetWidth;
+  sel.classList.add('course-auto');
+  setTimeout(function() { sel.classList.remove('course-auto'); }, 900);
+}
+
+function applyCourseAutoDetect() {
+  var sel = document.getElementById('eventCourse');
+  var content = document.getElementById('eventContent');
+  var row = document.getElementById('rowCourse');
+  if (!sel || !content) return;
+  if (row && row.style.display === 'none') return;   /* 课程栏没显示就不管 */
+  if (courseAuto.manual) return;                     /* 用户自己选过，以他为准 */
+
+  var hit = detectCourse(content.value, sel);
+  if (hit) {
+    /* 记下“那个词”本身：保存时要从标题里拿掉 */
+    courseAuto.lastMention = hit.key === courseCompact(hit.name) ? hit.name : hit.key;
+    if (sel.value !== hit.name) {
+      sel.value = hit.name;
+      courseAuto.lastAuto = hit.name;
+      flashCourseSelect(sel);
+    }
+  } else {
+    courseAuto.lastMention = '';
+    if (courseAuto.lastAuto && sel.value === courseAuto.lastAuto) {
+      /* 文字改掉了、不再像这门课：把刚才自动填的撤回去 */
+      sel.value = '';
+      courseAuto.lastAuto = '';
+    }
+  }
+}
+
+function wireCourseAutoDetect() {
+  if (courseAuto.wired) return;
+  var sel = document.getElementById('eventCourse');
+  var content = document.getElementById('eventContent');
+  if (!sel || !content) return;
+  courseAuto.wired = true;
+
+  content.addEventListener('input', function() {
+    courseAuto.touched = true;
+    applyCourseAutoDetect();
+  });
+  sel.addEventListener('change', function() {
+    /* 只要不是"程序自己填的那一次"，就当成用户的手动选择，本次弹窗不再自动改 */
+    var programmatic = sel.value && sel.value === courseAuto.lastAuto;
+    if (!programmatic) {
+      courseAuto.manual = true;
+      courseAuto.lastAuto = '';
+    }
+  });
+}
+
+function resetCourseAuto() {
+  courseAuto.manual = false;
+  courseAuto.lastAuto = '';
+  courseAuto.touched = false;
+  courseAuto.lastMention = '';
+  wireCourseAutoDetect();
 }
 
 /* 课程下拉每次重建都用递增序号防并发覆盖 */
 var courseOptSeq = 0;
+
+/* 模态框开着、但课程下拉还是空的（刚启动时事件还在从库里往下拉）时补一次 */
+function refreshCourseOptionsIfOpen() {
+  var overlay = document.getElementById('modalOverlay');
+  if (!overlay || !overlay.classList.contains('active')) return;
+  var sel = document.getElementById('eventCourse');
+  if (!sel || sel.options.length > 1) return;
+  try { loadCourseOptions(undefined); } catch (e) {}
+}
 
 async function loadCourseOptions(selected) {
   var sel = document.getElementById('eventCourse');
@@ -11769,6 +12498,14 @@ async function loadCourseOptions(selected) {
   }
   sel.innerHTML = html;
   sel.value = keep;
+  /* 打字比下拉加载快的时候（刚打开弹窗就输入），别把刚自动选中的课冲掉 */
+  if (courseAuto && courseAuto.lastAuto && names.indexOf(courseAuto.lastAuto) >= 0) {
+    sel.value = courseAuto.lastAuto;
+  }
+  /* 刚打开就打字、下拉还没加载完：选项到位后补一次匹配 */
+  if (courseAuto && courseAuto.touched && !courseAuto.manual) {
+    try { applyCourseAutoDetect(); } catch (e) {}
+  }
 }
 
 /* 只有「学习」类才显示课程单选栏 */
@@ -12657,7 +13394,7 @@ async function syncZjuThenObsidian() {
       if (sum.indexOf('无变化') !== 0) tips.push('学在浙大：' + sum);
     } else if (svc.code === 'AUTH' || svc.code === 'NO_COOKIE') {
       /* 登录失效绝不拿库里的旧缓存冒充成功：那会把过期 DDL 当成最新 */
-      failMsg = '登录没完成：登录窗口已经弹出过，登录后重新点一次拉取即可';
+      failMsg = '登录没成功：设置里存过账号的话，可能是密码改了或需要验证码，去「设置 → 账号与安全」改一下；没存过就再点一次拉取，会弹登录窗口';
     } else {
       /* 服务没开/HTTP 出错时才退回库里的缓存，并在提示里说明是旧数据 */
       var cached = await zjuReadFromVaultFile();
@@ -13273,6 +14010,267 @@ async function saveProjectNote() {
 }
 
 /* ===== 初始化：复盘草稿恢复 + 事件监听 ===== */
+(function() {
+/* ===== 五年日记 ===== */
+var FIVEYR_FOLDER = '02-日记/五年日记';
+var FIVEYR_START_YEAR = 2027;
+var FIVEYR_PRE_START = '2026-12-15';
+var fiveYearDate = formatLocalDate(new Date());
+var fiveYearData = { theme: '', entries: {} };
+var fiveYearDirty = false;
+var fiveYearSaveTimer = null;
+
+function fiveYearTitle(dateStr) {
+  return parseInt(dateStr.slice(0, 4), 10) + '年' +
+    parseInt(dateStr.slice(5, 7), 10) + '月' + parseInt(dateStr.slice(8, 10), 10) + '日';
+}
+
+function fiveYearRows(dateStr) {
+  var y = parseInt(dateStr.slice(0, 4), 10);
+  var md = dateStr.slice(5);
+  var cycleStart = FIVEYR_START_YEAR;
+  if (y > cycleStart + 4) cycleStart = FIVEYR_START_YEAR + 5 * Math.ceil((y - (FIVEYR_START_YEAR + 4)) / 5);
+  var years = [];
+  /* 首个五年（2027–2031）的 12/15–12/31：2026 年那几天也写了，算 6 年日记 */
+  if (cycleStart === FIVEYR_START_YEAR && md >= '12-15' && dateStr >= FIVEYR_PRE_START) years.push(2026);
+  for (var i = 0; i < 5; i++) years.push(cycleStart + i);
+  return years;
+}
+
+function parseFiveYearFile(text) {
+  text = text || '';
+  var theme = '';
+  var firstHeading = text.search(/^##\s+\d{4}\s*$/m);
+  var head = firstHeading === -1 ? text : text.slice(0, firstHeading);
+  var mt = head.match(/^主题[：:]\s*(.*)$/m);
+  if (mt) theme = mt[1].trim();
+  var entries = {};
+  var re = /^##\s+(\d{4})\s*$/gm;
+  var matches = [], m;
+  while ((m = re.exec(text))) matches.push({ year: m[1], index: m.index, end: re.lastIndex });
+  for (var i = 0; i < matches.length; i++) {
+    var stop = i + 1 < matches.length ? matches[i + 1].index : text.length;
+    entries[matches[i].year] = text.slice(matches[i].end, stop).trim();
+  }
+  return { theme: theme, entries: entries };
+}
+
+function fiveYearBuildText(dateStr, data) {
+  var theme = (data.theme || '').trim();
+  var entries = {};
+  Object.keys(data.entries || {}).forEach(function(y) {
+    var v = (data.entries[y] || '').trim();
+    if (v) entries[y] = v;
+  });
+  var md = '# ' + fiveYearTitle(dateStr) + '\n';
+  if (theme) md += '\n主题：' + theme + '\n';
+  Object.keys(entries).sort(function(a, b) { return parseInt(a, 10) - parseInt(b, 10); }).forEach(function(y) {
+    md += '\n## ' + y + '\n\n' + entries[y] + '\n';
+  });
+  return md.replace(/\s+$/, '') + '\n';
+}
+
+function fiveYearLocalRead() {
+  try { return JSON.parse(localStorage.getItem('fiveYearDiary') || '{}') || {}; } catch (e) { return {}; }
+}
+
+function fiveYearLocalWrite(key, data) {
+  var all = fiveYearLocalRead();
+  var entries = data.entries || {};
+  var hasContent = !!data.theme || Object.keys(entries).some(function(y) { return (entries[y] || '').trim(); });
+  if (hasContent) all[key] = data; else delete all[key];
+  try { localStorage.setItem('fiveYearDiary', JSON.stringify(all)); } catch (e) {}
+}
+
+function fiveYearVaultAvailable() { return !!(zsBridge || obsidianDirHandle); }
+
+async function readFiveYearData(dateStr) {
+  var key = dateStr.slice(5);
+  if (fiveYearVaultAvailable()) {
+    try {
+      var folder = await getObsidianFolder(FIVEYR_FOLDER, false);
+      if (folder) {
+        var fh = await folder.getFileHandle(key + '.md');
+        var text = await (await fh.getFile()).text();
+        return parseFiveYearFile(text);
+      }
+    } catch (e) {
+      if (e && e.name !== 'NotFoundError' && !/NotFound/.test(String(e.message || ''))) console.warn('[五年日记] 读取失败', e);
+    }
+    return { theme: '', entries: {} };
+  }
+  var d = fiveYearLocalRead()[key] || {};
+  return { theme: d.theme || '', entries: d.entries || {} };
+}
+
+async function writeFiveYearData(dateStr, data) {
+  var key = dateStr.slice(5);
+  if (fiveYearVaultAvailable()) {
+    var folder = await getObsidianFolder(FIVEYR_FOLDER, true);
+    if (!folder) throw new Error('还没连上 Obsidian 库');
+    var fh = await folder.getFileHandle(key + '.md', { create: true });
+    var w = await fh.createWritable();
+    await w.write(fiveYearBuildText(dateStr, data));
+    await w.close();
+    return FIVEYR_FOLDER + '/' + key + '.md';
+  }
+  fiveYearLocalWrite(key, data);
+  return '本浏览器';
+}
+
+function fiveYearReadDraft(dateStr) {
+  try { return JSON.parse(localStorage.getItem('fiveYearDraft_' + dateStr) || 'null'); } catch (e) { return null; }
+}
+
+function fiveYearCollect() {
+  var data = { theme: document.getElementById('fiveYearTheme').value, entries: {} };
+  Object.keys(fiveYearData.entries).forEach(function(y) { data.entries[y] = fiveYearData.entries[y]; });
+  var wrap = document.getElementById('fiveYearRows');
+  if (wrap) wrap.querySelectorAll('textarea[data-year]').forEach(function(ta) {
+    data.entries[ta.getAttribute('data-year')] = ta.value;
+  });
+  return data;
+}
+
+function fiveYearAutoGrow(ta) {
+  ta.style.height = 'auto';
+  var h = ta.scrollHeight;
+  ta.style.height = Math.max(h, 44) + 'px';
+}
+
+function renderFiveYear() {
+  var dateStr = fiveYearDate;
+  var years = fiveYearRows(dateStr);
+  var viewYear = parseInt(dateStr.slice(0, 4), 10);
+  var label = document.getElementById('fiveYearDateLabel');
+  if (label) label.textContent = fiveYearTitle(dateStr);
+  var themeInput = document.getElementById('fiveYearTheme');
+  if (themeInput) themeInput.value = fiveYearData.theme || '';
+  var wrap = document.getElementById('fiveYearRows');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  years.forEach(function(y) {
+    var editable = (y === viewYear);
+    var row = document.createElement('div');
+    row.className = 'fiveyear-row' + (editable ? ' editable' : '');
+    var yearLabel = document.createElement('div');
+    yearLabel.className = 'fiveyear-year';
+    yearLabel.textContent = String(y);
+    var ta = document.createElement('textarea');
+    ta.className = 'fiveyear-input';
+    ta.id = 'fiveYearInput-' + y;
+    ta.setAttribute('data-year', String(y));
+    ta.rows = 2;
+    ta.placeholder = editable ? '写下这一天…' : (y > viewYear ? '' : '……');
+    if (!editable) ta.readOnly = true;
+    ta.value = fiveYearData.entries[String(y)] || '';
+    ta.addEventListener('input', fiveYearMarkEdited);
+    row.appendChild(yearLabel);
+    row.appendChild(ta);
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll('textarea').forEach(function(ta) { fiveYearAutoGrow(ta); });
+}
+
+function fiveYearMarkEdited(e) {
+  fiveYearData = fiveYearCollect();
+  fiveYearDirty = true;
+  try { localStorage.setItem('fiveYearDraft_' + fiveYearDate, JSON.stringify(fiveYearData)); } catch (err) {}
+  if (e && e.target && e.target.classList && e.target.classList.contains('fiveyear-input')) fiveYearAutoGrow(e.target);
+  var st = document.getElementById('fiveYearStatus');
+  if (st) { st.className = 'note-status'; st.textContent = '未保存…'; }
+  if (fiveYearSaveTimer) clearTimeout(fiveYearSaveTimer);
+  var dateStr = fiveYearDate;
+  fiveYearSaveTimer = setTimeout(function() {
+    fiveYearSaveTimer = null;
+    if (fiveYearDate === dateStr) saveFiveYearDiary(true);
+  }, 1500);
+}
+
+async function saveFiveYearDiary(silent) {
+  if (fiveYearSaveTimer) { clearTimeout(fiveYearSaveTimer); fiveYearSaveTimer = null; }
+  var dateStr = fiveYearDate;
+  var data = fiveYearCollect();
+  var st = document.getElementById('fiveYearStatus');
+  if (st && !silent) { st.className = 'note-status'; st.textContent = '正在保存…'; }
+  try {
+    var where = await writeFiveYearData(dateStr, data);
+    if (fiveYearDate !== dateStr) return;
+    fiveYearData = data;
+    fiveYearDirty = false;
+    try { localStorage.removeItem('fiveYearDraft_' + dateStr); } catch (e) {}
+    setNoteStatus('fiveYearStatus', '已写到 ' + where, true);
+  } catch (e) {
+    console.error('[五年日记] 保存失败', e);
+    setNoteStatus('fiveYearStatus', '没写进去：' + ((e && e.message) || e), false);
+  }
+}
+
+async function loadFiveYearDate() {
+  var dateStr = fiveYearDate;
+  var data;
+  try { data = await readFiveYearData(dateStr); } catch (e) { data = { theme: '', entries: {} }; }
+  if (fiveYearDate !== dateStr) return;
+  var draft = fiveYearReadDraft(dateStr);
+  if (draft && (draft.theme || Object.keys(draft.entries || {}).length)) {
+    data = {
+      theme: draft.theme != null ? draft.theme : (data.theme || ''),
+      entries: Object.assign({}, data.entries || {}, draft.entries || {})
+    };
+    fiveYearDirty = true;
+  }
+  fiveYearData = data;
+  renderFiveYear();
+  var st = document.getElementById('fiveYearStatus');
+  if (st) {
+    st.className = 'note-status';
+    st.textContent = fiveYearDirty && draft ? '有未保存的本地草稿' : '';
+  }
+}
+
+async function changeFiveYearDay(delta) {
+  var prev = fiveYearDate;
+  var d = new Date(prev + 'T12:00:00');
+  d.setDate(d.getDate() + delta);
+  var next = formatLocalDate(d);
+  if (next < FIVEYR_PRE_START) { setNoteStatus('fiveYearStatus', '五年日记从 2026-12-15 开始', false); return; }
+  if (fiveYearDirty || fiveYearSaveTimer) await saveFiveYearDiary(true);
+  if (fiveYearDate !== prev) return;
+  fiveYearDate = next;
+  fiveYearDirty = false;
+  await loadFiveYearDate();
+}
+
+async function goFiveYearToday() {
+  var today = formatLocalDate(new Date());
+  if (today === fiveYearDate) { await loadFiveYearDate(); return; }
+  var prev = fiveYearDate;
+  if (fiveYearDirty || fiveYearSaveTimer) await saveFiveYearDiary(true);
+  if (fiveYearDate !== prev) return;
+  fiveYearDate = today;
+  fiveYearDirty = false;
+  await loadFiveYearDate();
+}
+
+window.changeFiveYearDay = changeFiveYearDay;
+window.goFiveYearToday = goFiveYearToday;
+window.saveFiveYearDiary = saveFiveYearDiary;
+window.reloadFiveYear = loadFiveYearDate;
+
+function initFiveYear() {
+  fiveYearDate = formatLocalDate(new Date());
+  var themeInput = document.getElementById('fiveYearTheme');
+  if (themeInput) themeInput.addEventListener('input', fiveYearMarkEdited);
+  loadFiveYearDate();
+  /* 切回窗口时刷新一次 */
+  window.addEventListener('focus', function() {
+    if (!fiveYearDirty && !fiveYearSaveTimer) loadFiveYearDate();
+  });
+}
+
+initFiveYear();
+})();
+
 (function() {
   var reviewTa = document.getElementById('reviewText');
   if (reviewTa) {
@@ -14698,6 +15696,6 @@ try { renderDDLCountdown(); } catch (eDDL) { console.warn('[DDL] 首屏渲染失
     <div class="zj-label" id="zjLoadLabel">正在同步…</div>
   </div>
 </div>
-</body>
+</body>
 
 </html>
