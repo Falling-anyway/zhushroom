@@ -8,6 +8,8 @@ const ICON_ID = "zhushi-pig";
 /* openFile 补丁的标记，避免与其它插件互相覆盖 */
 /* 页面里的「选择 Obsidian 库」选的就是这一层；插件直写时也以它为根 */
 const SYNC_ROOT = "日程";
+/* 学在浙大同步助手目录（可在设置里改）：页面通过桥读它的 _cache，必要时也由桥启动它 */
+const DEFAULT_HELPER_DIR = "";
 let currentLogo = "mushroom";   /* 当前侧边栏图标：mushroom（默认）| pig */
 const PIG_ICON = `
   <g transform="scale(4.1667)" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -778,6 +780,20 @@ class ZhushroomPetSettingTab extends PluginSettingTab {
         }
         new Notice("桌宠位置已重置");
       }));
+
+    new Setting(containerEl)
+      .setName("学在浙大同步助手目录")
+      .setDesc("zju-sync-service.exe 所在目录；页面靠它读 _cache，服务没起来时也由这里启动助手。")
+      .addText((t) => t
+        .setPlaceholder(DEFAULT_HELPER_DIR)
+        .setValue((this.plugin.settings && this.plugin.settings.helperDir) || DEFAULT_HELPER_DIR)
+        .onChange(async (v) => {
+          const dir = String(v || "").trim() || DEFAULT_HELPER_DIR;
+          this.plugin.settings = Object.assign({}, this.plugin.settings, { helperDir: dir });
+          const saved = (await this.plugin.loadData()) || {};
+          saved.helperDir = dir;
+          await this.plugin.saveData(saved);
+        }));
   }
 }
 /* ==== PET_LOGIC_END ==== */
@@ -799,6 +815,8 @@ module.exports = class ZhushiRibbonPlugin extends Plugin {
 
     /* 上次保存的侧边栏图标：没存过就用蘑菇 */
     const data = await this.loadData();
+    /* 助手目录等设置：与 logo / pet / openTimes 同一份 data.json，只补默认值，不覆盖已有字段 */
+    this.settings = Object.assign({ helperDir: DEFAULT_HELPER_DIR }, data || {});
     const logo = data && data.logo === "pig" ? "pig" : "mushroom";
     /* 每篇笔记最后一次被打开的时间（毫秒），右栏「最近笔记」按它排序 */
     this.openTimes = (data && data.openTimes && typeof data.openTimes === "object") ? data.openTimes : {};
@@ -1247,6 +1265,36 @@ module.exports = class ZhushiRibbonPlugin extends Plugin {
       case "setLogo":
         await this.setLogo(a.kind);
         return "ok";
+      /* 学在浙大同步助手：页面起不来服务时由插件把它拉起来（detached，不随窗口退出） */
+      case "startHelper": {
+        const cp = require("child_process");
+        const fs = require("fs");
+        const nodePath = require("path");
+        const dir = String(a.dir || (this.settings && this.settings.helperDir) || DEFAULT_HELPER_DIR);
+        if (!dir) throw new Error("请先在插件设置里填写「同步助手目录」");
+        const exe = String(a.exe || (this.settings && this.settings.helperExe) || nodePath.join(dir, "zju-sync-service.exe"));
+        if (!fs.existsSync(exe)) throw new Error("找不到同步助手：" + exe);
+        const child = cp.spawn(exe, [], { cwd: nodePath.dirname(exe), detached: true, stdio: "ignore", windowsHide: true });
+        child.unref();
+        return "ok";
+      }
+      /* 读助手目录里的文件（目前只给 _cache/zju-todos.json 用）：只允许助手目录下的路径 */
+      case "readExternal": {
+        const fs = require("fs");
+        const nodePath = require("path");
+        const dir = String(a.dir || (this.settings && this.settings.helperDir) || DEFAULT_HELPER_DIR);
+        if (!dir) throw new Error("请先在插件设置里填写「同步助手目录」");
+        const raw = String(a.path || "");
+        /* 相对路径按助手目录解析：公开版页面里不带任何本机绝对路径 */
+        const target = nodePath.isAbsolute(raw) ? nodePath.resolve(raw) : nodePath.resolve(dir, raw);
+        const roots = [a.root, this.settings && this.settings.helperDir, DEFAULT_HELPER_DIR]
+          .filter(Boolean).map((r) => nodePath.resolve(String(r)).toLowerCase());
+        const lower = target.toLowerCase();
+        const inside = roots.some((r) => lower === r || lower.startsWith(r + nodePath.sep));
+        if (!inside) throw new Error("路径不在允许范围：" + target);
+        if (!fs.existsSync(target)) return null;
+        return fs.readFileSync(target, "utf8");
+      }
       default:
         throw new Error("未知操作：" + op);
     }
