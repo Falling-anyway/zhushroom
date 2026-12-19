@@ -1265,6 +1265,40 @@ module.exports = class ZhushiRibbonPlugin extends Plugin {
       case "setLogo":
         await this.setLogo(a.kind);
         return "ok";
+      /* 拉起本机「学在浙大同步助手」：页面同步时发现助手没在跑就会调这里。
+         8765 同步服务、8766 登录代理、看门狗哪个没在就后台补起哪个。 */
+      case "startZjuHelper": {
+        const cp = require("child_process");
+        const fs = require("fs");
+        const http = require("http");
+        const root = String((this.settings && this.settings.helperDir) || "");
+        if (!root) return { ok: false, error: "请先在插件设置里填写「同步助手目录」" };
+        const vbs = root + "\\start-hidden.vbs";
+        if (!fs.existsSync(vbs)) return { ok: false, error: "未找到同步助手" };
+        const check = (port) => new Promise((resolve) => {
+          try {
+            const req = http.get({ host: "127.0.0.1", port: port, path: "/health", timeout: 1500 }, (res) => {
+              res.resume();
+              resolve(res.statusCode === 200);
+            });
+            req.on("error", () => resolve(false));
+            req.on("timeout", () => { try { req.destroy(); } catch (e) {} resolve(false); });
+          } catch (e) { resolve(false); }
+        });
+        const [svcUp, shimUp] = await Promise.all([check(8765), check(8766)]);
+        if (svcUp && shimUp) return { ok: true, already: true };
+        try {
+          /* 用 start-hidden.vbs 拉起：VBS 里各服务用 WScript.Shell.Run 后台启动，
+             实测 Obsidian 进程里直接 spawn powershell.exe 会立刻退出，
+             绕一层 wscript 才稳定；已运行的实例自己会退出，重复拉起无害。 */
+          const wscript = (process.env.SystemRoot || "C:\\Windows") + "\\System32\\wscript.exe";
+          const child = cp.spawn(wscript, [vbs], { cwd: root, detached: true, stdio: "ignore", windowsHide: true });
+          child.unref();
+        } catch (e) {
+          return { ok: false, error: String((e && e.message) || e) };
+        }
+        return { ok: true, started: true };
+      }
       /* 学在浙大同步助手：页面起不来服务时由插件把它拉起来（detached，不随窗口退出） */
       case "startHelper": {
         const cp = require("child_process");

@@ -6413,6 +6413,33 @@ function switchSettingsTab(name) {
 /* ===== 学在浙大账号（存在同步助手里，页面不落盘） ===== */
 function zjuAccountUrl() { return ZJU_LOGIN_SHIM + '/account'; }
 
+/* 请求账号接口；同步助手没在跑时先自动拉起助手，再重试一次 */
+async function zjuAccountRequest(opts) {
+  function once() {
+    var o = opts || {};
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 3000) : null;
+    var init = { method: o.method || 'GET', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined };
+    if (o.body) { init.headers = { 'Content-Type': 'application/json' }; init.body = o.body; }
+    return fetch(zjuAccountUrl(), init).then(function (res) {
+      if (timer) clearTimeout(timer);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }, function (e) {
+      if (timer) clearTimeout(timer);
+      throw e;
+    });
+  }
+  try {
+    return await once();
+  } catch (e0) {
+    var up = false;
+    try { up = await zjuStartService(); } catch (e1) { up = false; }
+    if (!up) throw e0;
+    return await once();
+  }
+}
+
 function setZjuAcctStatus(text, ok) {
   var el = document.getElementById('zjuAcctStatus');
   if (!el) return;
@@ -6431,13 +6458,8 @@ function toggleZjuPass() {
 
 async function loadZjuAccount() {
   setZjuAcctStatus('读取中…');
-  var ctrl = new AbortController();
-  var timer = setTimeout(function () { ctrl.abort(); }, 3000);
   try {
-    var res = await fetch(zjuAccountUrl(), { cache: 'no-store', signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    var d = await res.json();
+    var d = await zjuAccountRequest({});
     var user = (d && d.user) || '';
     var inp = document.getElementById('optZjuUser');
     if (inp && user) inp.value = user;
@@ -6445,7 +6467,6 @@ async function loadZjuAccount() {
     if (pw) { pw.value = ''; pw.placeholder = d && d.hasPass ? '已保存（要改就重新输入）' : '统一身份认证密码'; }
     setZjuAcctStatus(d && d.hasAccount ? '已保存：同步时会自动登录' : '还没保存：同步时会弹登录窗口', true);
   } catch (e) {
-    clearTimeout(timer);
     setZjuAcctStatus('同步助手没在运行，账号存不进去', false);
   }
 }
@@ -6458,12 +6479,10 @@ async function saveZjuAccount() {
   if (!p) { setZjuAcctStatus('需要重新输入一次密码才能保存', false); return; }
   setZjuAcctStatus('保存中…');
   try {
-    var res = await fetch(zjuAccountUrl(), {
+    var d = await zjuAccountRequest({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user: u, pass: p })
     });
-    var d = await res.json();
     if (!d || !d.ok) throw new Error((d && d.error) || '保存失败');
     var pw = document.getElementById('optZjuPass');
     if (pw) { pw.value = ''; pw.placeholder = '已保存（要改就重新输入）'; }
@@ -6476,12 +6495,10 @@ async function saveZjuAccount() {
 async function clearZjuAccount() {
   setZjuAcctStatus('清除中…');
   try {
-    var res = await fetch(zjuAccountUrl(), {
+    var d = await zjuAccountRequest({
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ clear: true })
     });
-    var d = await res.json();
     if (!d || !d.ok) throw new Error((d && d.error) || '清除失败');
     var pw = document.getElementById('optZjuPass');
     if (pw) { pw.value = ''; pw.placeholder = '统一身份认证密码'; }
@@ -9508,6 +9525,7 @@ function openAddModal(dateStr) {
   loadCourseOptions('');
   updateCourseRow();
   try { resetCourseAuto(); } catch (e) {}
+  try { wireCategoryAutoDetect(); } catch (e) {}
   switchModalTab('event');
   try { resetRepeatPicker(document.getElementById('eventDate').value); } catch (e) {}
   try { resetRepeatUI(document.getElementById('eventDate').value); } catch (e) {}
@@ -9560,6 +9578,7 @@ function openEditModal(dateStr, idx) {
   loadCourseOptions(ev.course || '');
   updateCourseRow();
   try { resetCourseAuto(); } catch (e) {}
+  try { wireCategoryAutoDetect(); } catch (e) {}
   switchModalTab(ev.isDDL ? 'ddl' : 'event', true);
   try {
     resetRepeatPicker(dateStr);
@@ -10258,6 +10277,11 @@ function saveEvent() {
   const endTimeRaw = isDDLTab ? '' : document.getElementById('eventEndTime').value;
   const category = document.getElementById('eventCategory').value;
   let content = document.getElementById('eventContent').value.trim();
+  /* 内容开头的「分类名-」是分类快捷写法：与当前分类一致时把前缀从标题里拿掉 */
+  const catPrefix = matchCategoryPrefix(content);
+  if (catPrefix && catPrefix.key === category) {
+    content = content.slice(catPrefix.start + catPrefix.length).trim();
+  }
   const courseSelect = document.getElementById('eventCourse');
   let courseName = ((category === 'study' || category === 'course') && courseSelect) ? courseSelect.value : '';
   /* 编辑时先摘掉旧的课程前缀，再按新选择重加，避免叠加 */
@@ -12142,31 +12166,49 @@ function zjuLoginState() {
     });
 }
 
-/* 请本地小服务弹出登录窗口；它没在跑就返回 false */
-/* 学在浙大助手没在跑：请本地小服务把它拉起来 */
-function zjuStartService() {
-  function probe() {
-    return fetch(zjuServiceOrigin() + '/health', { cache: 'no-store' })
-      .then(function (r) { return r.ok; })
-      .catch(function () { return false; });
+/* 学在浙大助手（8765 同步服务 + 8766 登录/账号代理）是否都已就绪 */
+function zjuHelperHealthy() {
+  function ping(port) {
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 2000) : null;
+    return fetch('http://127.0.0.1:' + port + '/health', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { if (timer) clearTimeout(timer); return r.ok; })
+      .catch(function () { if (timer) clearTimeout(timer); return false; });
   }
-  return fetch(ZJU_LOGIN_SHIM + '/start', { cache: 'no-store' })
-    .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (d) { return !!(d && d.ok); })
-    .catch(function () { return false; })
-    .then(function (ok) {
-      if (!ok) return false;
-      var deadline = Date.now() + 12000;
-      return new Promise(function (resolve) {
-        (function tick() {
-          probe().then(function (alive) {
-            if (alive) return resolve(true);
-            if (Date.now() > deadline) return resolve(false);
-            setTimeout(tick, 500);
-          });
-        })();
-      });
-    });
+  return Promise.all([ping(8765), ping(8766)]).then(function (a) { return a[0] && a[1]; });
+}
+
+var zjuStartAttemptAt = 0;
+
+/* 学在浙大助手没在跑：自动把它拉起来（同步时无需再手动点）
+   - Obsidian 里：让插件在后台启动本机助手（8765 / 8766 / 看门狗）；
+   - 网页版：请已在运行的登录代理（8766 /start）启动同步服务（8765）。 */
+async function zjuStartService() {
+  if (await zjuHelperHealthy()) return true;
+  var now = Date.now();
+  if (now - zjuStartAttemptAt < 8000) return false;
+  zjuStartAttemptAt = now;
+  var requested = false;
+  if (typeof zsBridge !== 'undefined' && zsBridge && typeof zsBridgeCall === 'function') {
+    try {
+      var r = await zsBridgeCall('startZjuHelper', {});
+      requested = !!(r && r.ok);
+    } catch (e) { requested = false; }
+  }
+  if (!requested) {
+    try {
+      var resp = await fetch(ZJU_LOGIN_SHIM + '/start', { cache: 'no-store' });
+      var d = resp.ok ? await resp.json() : null;
+      requested = !!(d && d.ok);
+    } catch (e2) { requested = false; }
+  }
+  if (!requested) return false;
+  var deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (await zjuHelperHealthy()) return true;
+    await new Promise(function (r2) { setTimeout(r2, 500); });
+  }
+  return false;
 }
 
 /* 胶囊里点「学在浙大同步助手」：启动服务 → 自动重新同步 */
@@ -12203,6 +12245,10 @@ function zjuRequestLogin() {
 /* 已登录 → 立刻 true；没登录 → 弹窗并等（最多 5 分钟），登录成功再 true */
 async function zjuEnsureLogin() {
   var st = await zjuLoginState();
+  if (st === 'off' || (st === 'no-cookie' && !(await zjuHelperHealthy()))) {
+    setSyncStatus('正在启动学在浙大同步助手…', true, 5000);
+    if (await zjuStartService()) st = await zjuLoginState();
+  }
   /* off 不拦：后面会读助手缓存兜底，弹窗也没意义 */
   if (st === 'ok' || st === 'off') return true;
 
@@ -12236,7 +12282,12 @@ async function syncZjuNow() {
   var tips = [];
   try {
     var st = await probeZjuService(true);
-    if (st === 'off') { setSyncStatus('助手没在跑', false, 5000); return; }
+    if (st === 'off') {
+      if (typeof setLoadingLabel === 'function') setLoadingLabel('正在启动同步助手…');
+      var up = await zjuStartService();
+      if (!up) { zjAfterLoading(function () { setSyncStatus('没连上同步助手：先把助手启动起来', false, 5000); }); return; }
+      st = await probeZjuService(true);
+    }
     if (st === 'no-cookie') { if (!(await zjuEnsureLogin())) return; }
     await loadTimetable(true);
     tips.push('课表与校历');
@@ -13131,6 +13182,56 @@ var COURSE_ALIAS_RULES = [
 ];
 
 var courseAuto = { manual: false, lastAuto: '', wired: false, touched: false, lastMention: '' };
+var categoryAuto = { wired: false };
+
+/* 内容以「分类名-」开头时自动切到该分类（支持自定义分类；DDL 标签下跳过被禁用的分类） */
+function matchCategoryPrefix(text) {
+  var raw = String(text == null ? '' : text);
+  var leading = raw.match(/^\s*/)[0].length;
+  var s = raw.slice(leading);
+  var sel = document.getElementById('eventCategory');
+  if (!sel) return null;
+  var opts = [];
+  for (var i = 0; i < sel.options.length; i++) {
+    var o = sel.options[i];
+    if (!o || !o.value || o.disabled) continue;
+    var name = (o.textContent || '').replace(/^\s+|\s+$/g, '');
+    if (name) opts.push({ key: o.value, name: name });
+  }
+  /* 长名字优先：「学习笔记-」不能被「学习-」抢先匹配 */
+  opts.sort(function (a, b) { return b.name.length - a.name.length; });
+  for (var j = 0; j < opts.length; j++) {
+    var optName = opts[j].name;
+    if (s.slice(0, optName.length).toLowerCase() !== optName.toLowerCase()) continue;
+    var rest = s.slice(optName.length);
+    var m = rest.match(/^[-－]\s*/);
+    if (!m) continue;
+    return { key: opts[j].key, name: optName, start: leading, length: optName.length + m[0].length };
+  }
+  return null;
+}
+
+function applyCategoryAutoDetect() {
+  var content = document.getElementById('eventContent');
+  var sel = document.getElementById('eventCategory');
+  if (!content || !sel) return;
+  var hit = matchCategoryPrefix(content.value);
+  if (!hit || sel.value === hit.key) return;
+  sel.value = hit.key;
+  if (sel.value !== hit.key) return;
+  updateCourseRow();
+  try { applyCourseAutoDetect(); } catch (e) {}
+}
+
+function wireCategoryAutoDetect() {
+  if (categoryAuto.wired) return;
+  var content = document.getElementById('eventContent');
+  if (!content) return;
+  categoryAuto.wired = true;
+  content.addEventListener('input', function () {
+    applyCategoryAutoDetect();
+  });
+}
 
 function courseCompact(s) {
   return String(s || '').replace(/\s+/g, '').toLowerCase();
@@ -14306,6 +14407,14 @@ async function syncZjuThenObsidian() {
       for (var i = 0; i < 3 && !svcUp; i++) {
         await new Promise(function (r) { setTimeout(r, 1000); });
         svcUp = (await zjuProbeHealth()).ok;
+      }
+    }
+    /* 3. 仍没起来：走本机自动启动（本地插件一键拉起 8765/8766/看门狗；网页版走 8766 /start） */
+    if (!svcUp) {
+      try {
+        if (await zjuStartService()) svcUp = (await zjuProbeHealth()).ok;
+      } catch (e2) {
+        console.warn('[学在浙大] 自动启动助手失败', e2);
       }
     }
   } catch (e0) {
