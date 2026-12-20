@@ -5006,6 +5006,11 @@ select.course-auto {
           <div id="courseAliasList" class="course-alias-list"></div>
           <button class="setting-btn" type="button" style="margin-top:6px" onclick="addCourseAlias()">＋ 添加简称</button>
 
+          <label class="settings-label">子分类</label>
+          <div class="setting-hint" style="margin-top:2px">给分类设置关键词：在「内容」里输入或包含这些文字时，会自动选到对应分类（例如 工作 → 家教、备课；运动 → 轮滑、游泳、跑步）</div>
+          <div id="subcategoryList" class="course-alias-list"></div>
+          <button class="setting-btn" type="button" style="margin-top:6px" onclick="addSubcategory()">＋ 添加子分类</button>
+
           <label class="settings-label">最近笔记</label>
           <div class="setting-row">
             <span>只看这些文件夹</span>
@@ -5412,6 +5417,7 @@ function saveCategoryEditor() {
   renderCategoryLegend();
   renderCategoryOptions();
   renderSettingsCategories();
+  try { renderSubcategoryRows(); } catch (e) {}
   try { refreshCurrentView(); } catch (e) {}
   try { renderDDLCountdown(); } catch (e) {}
   showToast(wasEdit ? '已更新' : '已新建', true);
@@ -5437,11 +5443,13 @@ function deleteCategoryEditor() {
       saveEvents(all);
     }
     saveCategories(rest);
+    removeSubcategoriesForCategory(key);
     applyCategoryCSS();
     closeCategoryEditor();
     renderCategoryLegend();
     renderCategoryOptions();
     renderSettingsCategories();
+    try { renderSubcategoryRows(); } catch (e) {}
     try { refreshCurrentView(); } catch (e) {}
     try { renderDDLCountdown(); } catch (e) {}
     showToast(used > 0 ? '已删除并改分类' : '已删除', true);
@@ -5541,7 +5549,8 @@ function loadSettings() {
     fontScale: 1, theme: 'monet', showCompleted: true, showCompletedDDL: false, ddlAxisDays: 0,
     pageTitle: '猪事顺利', ddlDoneText: '全部 DDL 已完成，强强！', bgBlur: 0,
     railCollapsed: false, showStats: true, statsCollapsed: false, userName: '你',
-    weekAutoRange: false, weekTimeline: true, recentFolders: [], recentInclude: [], recentExclude: [], logoAnimated: true
+    weekAutoRange: false, weekTimeline: true, recentFolders: [], recentInclude: [], recentExclude: [], logoAnimated: true,
+    subcategories: defaultSubcategories()
   };
   try { return Object.assign({}, defaults, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); }
   catch(e) { return defaults; }
@@ -6322,6 +6331,160 @@ function removeCourseAlias(i) {
   saveSettings(s);
   renderCourseAliasRows();
   scheduleCourseAliasFit();
+}
+
+/* ===== 子分类：给分类配置关键词，内容里出现关键词时自动选到所属分类 ===== */
+function defaultSubcategories() {
+  return [
+    { category: 'work', keyword: '家教' },
+    { category: 'work', keyword: '备课' },
+    { category: 'exercise', keyword: '轮滑' },
+    { category: 'exercise', keyword: '游泳' },
+    { category: 'exercise', keyword: '跑步' }
+  ];
+}
+function ensureSubcategories() {
+  var s = loadSettings();
+  if (!Array.isArray(s.subcategories)) {
+    s.subcategories = defaultSubcategories();
+    saveSettings(s);
+  }
+  return s.subcategories;
+}
+function subcategoryRules() {
+  var s = loadSettings();
+  var list = Array.isArray(s.subcategories) ? s.subcategories : defaultSubcategories();
+  var valid = {};
+  getCategories().forEach(function (m) { valid[m.key] = 1; });
+  var seen = {}, out = [];
+  list.forEach(function (it) {
+    if (!it) return;
+    var category = String(it.category || '').trim();
+    var keyword = String(it.keyword || '').trim();
+    if (!category || !keyword || !valid[category]) return;
+    var k = category + '\u0000' + keyword.toLowerCase();
+    if (seen[k]) return;
+    seen[k] = 1;
+    out.push({ category: category, keyword: keyword });
+  });
+  return out;
+}
+/* 从内容里找命中的子分类关键词：长词优先，同长度取出现更早的 */
+function matchSubcategoryKeyword(text) {
+  var raw = String(text == null ? '' : text);
+  if (!raw.trim()) return null;
+  var sel = document.getElementById('eventCategory');
+  if (!sel) return null;
+  var enabled = {};
+  for (var i = 0; i < sel.options.length; i++) {
+    var o = sel.options[i];
+    if (o && o.value && !o.disabled && !o.hidden) enabled[o.value] = 1;
+  }
+  var lower = raw.toLowerCase();
+  var rules = subcategoryRules();
+  var best = null, bestLen = 0, bestIndex = -1;
+  for (var j = 0; j < rules.length; j++) {
+    var r = rules[j];
+    if (!enabled[r.category]) continue;
+    var kw = r.keyword.toLowerCase();
+    var idx = lower.indexOf(kw);
+    if (idx < 0) continue;
+    if (kw.length > bestLen || (kw.length === bestLen && (bestIndex < 0 || idx < bestIndex))) {
+      best = { key: r.category, keyword: r.keyword, index: idx };
+      bestLen = kw.length;
+      bestIndex = idx;
+    }
+  }
+  return best;
+}
+function renderSubcategoryRows() {
+  var box = document.getElementById('subcategoryList');
+  if (!box) return;
+  var list = ensureSubcategories();
+  var cats = getCategories();
+  box.innerHTML = '';
+  if (!list.length) {
+    var empty = document.createElement('div');
+    empty.className = 'setting-hint';
+    empty.style.marginTop = '2px';
+    empty.textContent = '还没有子分类，点下面「添加子分类」';
+    box.appendChild(empty);
+    return;
+  }
+  list.forEach(function (it, i) {
+    var row = document.createElement('div');
+    row.className = 'course-alias-row subcategory-row';
+
+    var cat = document.createElement('select');
+    cat.title = '所属分类';
+    cats.forEach(function (m) {
+      var o = document.createElement('option');
+      o.value = m.key;
+      o.textContent = m.name;
+      cat.appendChild(o);
+    });
+    if (it && it.category && cats.some(function (m) { return m.key === it.category; })) cat.value = it.category;
+    else if (cats.length) cat.value = cats[0].key;
+    cat.addEventListener('change', function () { updateSubcategory(i, 'category', this.value); });
+
+    var arrow = document.createElement('span');
+    arrow.className = 'course-alias-arrow';
+    arrow.textContent = '→';
+
+    var kw = document.createElement('input');
+    kw.type = 'text';
+    kw.value = (it && it.keyword) || '';
+    kw.placeholder = '关键词，如：家教';
+    kw.addEventListener('input', function () { updateSubcategory(i, 'keyword', this.value); });
+
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'course-alias-del';
+    del.title = '删除';
+    del.textContent = '×';
+    del.addEventListener('click', function () { removeSubcategory(i); });
+
+    row.appendChild(cat);
+    row.appendChild(arrow);
+    row.appendChild(kw);
+    row.appendChild(del);
+    box.appendChild(row);
+  });
+}
+function updateSubcategory(i, field, value) {
+  var s = loadSettings();
+  var list = Array.isArray(s.subcategories) ? s.subcategories : [];
+  if (!list[i]) return;
+  list[i][field] = String(value || '').trim();
+  s.subcategories = list;
+  saveSettings(s);
+}
+function addSubcategory() {
+  var s = loadSettings();
+  var list = Array.isArray(s.subcategories) ? s.subcategories.slice() : [];
+  list.push({ category: defaultCategoryKey('work'), keyword: '' });
+  s.subcategories = list;
+  saveSettings(s);
+  renderSubcategoryRows();
+  var box = document.getElementById('subcategoryList');
+  var inputs = box ? box.querySelectorAll('.subcategory-row input') : [];
+  if (inputs.length) inputs[inputs.length - 1].focus();
+}
+function removeSubcategory(i) {
+  var s = loadSettings();
+  var list = Array.isArray(s.subcategories) ? s.subcategories.slice() : [];
+  list.splice(i, 1);
+  s.subcategories = list;
+  saveSettings(s);
+  renderSubcategoryRows();
+}
+function removeSubcategoriesForCategory(key) {
+  var s = loadSettings();
+  if (!Array.isArray(s.subcategories)) return;
+  var next = s.subcategories.filter(function (it) { return !it || it.category !== key; });
+  if (next.length === s.subcategories.length) return;
+  s.subcategories = next;
+  saveSettings(s);
 }
 
 function setShowCompletedDDL(on) {
@@ -7173,6 +7336,7 @@ function openSettings() {
   document.getElementById('settingsOverlay').classList.add('active');
   try { renderSettingsCategories(); } catch (e) {}
   try { renderCourseAliasRows(); } catch (e) {}
+  try { renderSubcategoryRows(); } catch (e) {}
   var rfh = document.getElementById('recentFoldersHint');
   if (rfh) {
     var sc0 = recentScope();
@@ -9525,7 +9689,7 @@ function openAddModal(dateStr) {
   loadCourseOptions('');
   updateCourseRow();
   try { resetCourseAuto(); } catch (e) {}
-  try { wireCategoryAutoDetect(); } catch (e) {}
+  try { resetCategoryAuto(); } catch (e) {}
   switchModalTab('event');
   try { resetRepeatPicker(document.getElementById('eventDate').value); } catch (e) {}
   try { resetRepeatUI(document.getElementById('eventDate').value); } catch (e) {}
@@ -9578,7 +9742,7 @@ function openEditModal(dateStr, idx) {
   loadCourseOptions(ev.course || '');
   updateCourseRow();
   try { resetCourseAuto(); } catch (e) {}
-  try { wireCategoryAutoDetect(); } catch (e) {}
+  try { resetCategoryAuto(); } catch (e) {}
   switchModalTab(ev.isDDL ? 'ddl' : 'event', true);
   try {
     resetRepeatPicker(dateStr);
@@ -13182,7 +13346,7 @@ var COURSE_ALIAS_RULES = [
 ];
 
 var courseAuto = { manual: false, lastAuto: '', wired: false, touched: false, lastMention: '' };
-var categoryAuto = { wired: false };
+var categoryAuto = { wired: false, manual: false };
 
 /* 内容以「分类名-」开头时自动切到该分类（支持自定义分类；DDL 标签下跳过被禁用的分类） */
 function matchCategoryPrefix(text) {
@@ -13216,6 +13380,10 @@ function applyCategoryAutoDetect() {
   var sel = document.getElementById('eventCategory');
   if (!content || !sel) return;
   var hit = matchCategoryPrefix(content.value);
+  if (!hit) {
+    if (categoryAuto.manual) return;
+    hit = matchSubcategoryKeyword(content.value);
+  }
   if (!hit || sel.value === hit.key) return;
   sel.value = hit.key;
   if (sel.value !== hit.key) return;
@@ -13226,11 +13394,20 @@ function applyCategoryAutoDetect() {
 function wireCategoryAutoDetect() {
   if (categoryAuto.wired) return;
   var content = document.getElementById('eventContent');
+  var sel = document.getElementById('eventCategory');
   if (!content) return;
   categoryAuto.wired = true;
   content.addEventListener('input', function () {
     applyCategoryAutoDetect();
   });
+  if (sel) sel.addEventListener('change', function () {
+    categoryAuto.manual = true;
+  });
+}
+
+function resetCategoryAuto() {
+  categoryAuto.manual = false;
+  wireCategoryAutoDetect();
 }
 
 function courseCompact(s) {
