@@ -5006,11 +5006,6 @@ select.course-auto {
           <div id="courseAliasList" class="course-alias-list"></div>
           <button class="setting-btn" type="button" style="margin-top:6px" onclick="addCourseAlias()">＋ 添加简称</button>
 
-          <label class="settings-label">子分类</label>
-          <div class="setting-hint" style="margin-top:2px">给分类设置关键词：在「内容」里输入或包含这些文字时，会自动选到对应分类（例如 工作 → 家教、备课；运动 → 轮滑、游泳、跑步）</div>
-          <div id="subcategoryList" class="course-alias-list"></div>
-          <button class="setting-btn" type="button" style="margin-top:6px" onclick="addSubcategory()">＋ 添加子分类</button>
-
           <label class="settings-label">最近笔记</label>
           <div class="setting-row">
             <span>只看这些文件夹</span>
@@ -5303,6 +5298,7 @@ function renderCategoryOptions() {
 /* ===== 分类设置弹窗 ===== */
 var catEditKey = null;
 var catColorDirty = false;
+var catSubcategories = [];
 
 function ensureCategoryEditor() {
   var el = document.getElementById('catEditorOverlay');
@@ -5319,6 +5315,10 @@ function ensureCategoryEditor() {
     + '  <div class="mood-color-grid" id="catColorGrid"></div>'
     + '  <label style="margin-top:14px">自定义颜色</label>'
     + '  <div class="cat-custom-row"><input type="color" id="catEditorColorPick" value="#9EB9C9" aria-label="自定义颜色"><span class="cat-color-hex" id="catEditorColorHex">#9EB9C9</span></div>'
+    + '  <label style="margin-top:14px">子分类</label>'
+    + '  <div class="setting-hint" style="margin-top:2px">输入关键词：事项「内容」里包含这些文字时，会自动选到这个分类</div>'
+    + '  <div id="catEditorSubList" class="course-alias-list"></div>'
+    + '  <button class="setting-btn" type="button" style="margin-top:6px" onclick="addCategoryEditorSubcategory()">＋ 添加子分类</button>'
     + '  <div class="btn-row" style="margin-top:18px">'
     + '    <button class="btn-delete" type="button" id="catEditorDelete" onclick="deleteCategoryEditor()">删除</button>'
     + '    <button class="btn-cancel" type="button" onclick="closeCategoryEditor()">取消</button>'
@@ -5377,6 +5377,10 @@ function openCategoryEditor(key) {
   var hexEl = document.getElementById('catEditorColorHex');
   if (hexEl) hexEl.textContent = curHex.toUpperCase();
   catColorDirty = false;
+  catSubcategories = cat ? ensureSubcategories()
+    .filter(function (it) { return it && it.category === catEditKey; })
+    .map(function (it) { return String(it.keyword || ''); }) : [];
+  renderCategoryEditorSubcategories();
   el.classList.add('active');
   setTimeout(function () { var inp = document.getElementById('catEditorName'); if (inp) inp.focus(); }, 30);
 }
@@ -5385,6 +5389,7 @@ function closeCategoryEditor() {
   var el = document.getElementById('catEditorOverlay');
   if (el) el.classList.remove('active');
   catEditKey = null;
+  catSubcategories = [];
 }
 
 function saveCategoryEditor() {
@@ -5403,21 +5408,23 @@ function saveCategoryEditor() {
   var dup = list.filter(function (m) { return m.name === name && m.key !== catEditKey; });
   if (dup.length) { showToast('名字重复了', false); return; }
 
+  var targetKey = catEditKey;
   if (catEditKey) {
     list = list.map(function (m) {
       return m.key === catEditKey ? { key: m.key, name: name, color: color, builtin: m.builtin } : m;
     });
   } else {
-    list = list.concat([{ key: 'c' + Date.now().toString(36), name: name, color: color }]);
+    targetKey = 'c' + Date.now().toString(36);
+    list = list.concat([{ key: targetKey, name: name, color: color }]);
   }
   saveCategories(list);
+  replaceSubcategoriesForCategory(targetKey, catSubcategories);
   applyCategoryCSS();
   var wasEdit = !!catEditKey;
   closeCategoryEditor();
   renderCategoryLegend();
   renderCategoryOptions();
   renderSettingsCategories();
-  try { renderSubcategoryRows(); } catch (e) {}
   try { refreshCurrentView(); } catch (e) {}
   try { renderDDLCountdown(); } catch (e) {}
   showToast(wasEdit ? '已更新' : '已新建', true);
@@ -5449,7 +5456,6 @@ function deleteCategoryEditor() {
     renderCategoryLegend();
     renderCategoryOptions();
     renderSettingsCategories();
-    try { renderSubcategoryRows(); } catch (e) {}
     try { refreshCurrentView(); } catch (e) {}
     try { renderDDLCountdown(); } catch (e) {}
     showToast(used > 0 ? '已删除并改分类' : '已删除', true);
@@ -6397,13 +6403,11 @@ function matchSubcategoryKeyword(text) {
   }
   return best;
 }
-function renderSubcategoryRows() {
-  var box = document.getElementById('subcategoryList');
+function renderCategoryEditorSubcategories() {
+  var box = document.getElementById('catEditorSubList');
   if (!box) return;
-  var list = ensureSubcategories();
-  var cats = getCategories();
   box.innerHTML = '';
-  if (!list.length) {
+  if (!catSubcategories.length) {
     var empty = document.createElement('div');
     empty.className = 'setting-hint';
     empty.style.marginTop = '2px';
@@ -6411,72 +6415,54 @@ function renderSubcategoryRows() {
     box.appendChild(empty);
     return;
   }
-  list.forEach(function (it, i) {
+  catSubcategories.forEach(function (keyword, i) {
     var row = document.createElement('div');
-    row.className = 'course-alias-row subcategory-row';
-
-    var cat = document.createElement('select');
-    cat.title = '所属分类';
-    cats.forEach(function (m) {
-      var o = document.createElement('option');
-      o.value = m.key;
-      o.textContent = m.name;
-      cat.appendChild(o);
-    });
-    if (it && it.category && cats.some(function (m) { return m.key === it.category; })) cat.value = it.category;
-    else if (cats.length) cat.value = cats[0].key;
-    cat.addEventListener('change', function () { updateSubcategory(i, 'category', this.value); });
-
-    var arrow = document.createElement('span');
-    arrow.className = 'course-alias-arrow';
-    arrow.textContent = '→';
+    row.className = 'course-alias-row';
 
     var kw = document.createElement('input');
     kw.type = 'text';
-    kw.value = (it && it.keyword) || '';
+    kw.value = keyword || '';
     kw.placeholder = '关键词，如：家教';
-    kw.addEventListener('input', function () { updateSubcategory(i, 'keyword', this.value); });
+    kw.addEventListener('input', function () { catSubcategories[i] = this.value; });
 
     var del = document.createElement('button');
     del.type = 'button';
     del.className = 'course-alias-del';
     del.title = '删除';
     del.textContent = '×';
-    del.addEventListener('click', function () { removeSubcategory(i); });
+    del.addEventListener('click', function () {
+      catSubcategories.splice(i, 1);
+      renderCategoryEditorSubcategories();
+    });
 
-    row.appendChild(cat);
-    row.appendChild(arrow);
     row.appendChild(kw);
     row.appendChild(del);
     box.appendChild(row);
   });
 }
-function updateSubcategory(i, field, value) {
-  var s = loadSettings();
-  var list = Array.isArray(s.subcategories) ? s.subcategories : [];
-  if (!list[i]) return;
-  list[i][field] = String(value || '').trim();
-  s.subcategories = list;
-  saveSettings(s);
-}
-function addSubcategory() {
-  var s = loadSettings();
-  var list = Array.isArray(s.subcategories) ? s.subcategories.slice() : [];
-  list.push({ category: defaultCategoryKey('work'), keyword: '' });
-  s.subcategories = list;
-  saveSettings(s);
-  renderSubcategoryRows();
-  var box = document.getElementById('subcategoryList');
-  var inputs = box ? box.querySelectorAll('.subcategory-row input') : [];
+function addCategoryEditorSubcategory() {
+  catSubcategories.push('');
+  renderCategoryEditorSubcategories();
+  var box = document.getElementById('catEditorSubList');
+  var inputs = box ? box.querySelectorAll('input') : [];
   if (inputs.length) inputs[inputs.length - 1].focus();
 }
-function removeSubcategory(i) {
+function replaceSubcategoriesForCategory(key, keywords) {
+  if (!key) return;
+  var all = ensureSubcategories().slice();
+  var others = all.filter(function (it) { return !it || it.category !== key; });
+  var seen = {}, next = [];
+  (keywords || []).forEach(function (value) {
+    var keyword = String(value || '').trim();
+    if (!keyword) return;
+    var norm = keyword.toLowerCase();
+    if (seen[norm]) return;
+    seen[norm] = 1;
+    next.push({ category: key, keyword: keyword });
+  });
   var s = loadSettings();
-  var list = Array.isArray(s.subcategories) ? s.subcategories.slice() : [];
-  list.splice(i, 1);
-  s.subcategories = list;
+  s.subcategories = others.concat(next);
   saveSettings(s);
-  renderSubcategoryRows();
 }
 function removeSubcategoriesForCategory(key) {
   var s = loadSettings();
@@ -7336,7 +7322,6 @@ function openSettings() {
   document.getElementById('settingsOverlay').classList.add('active');
   try { renderSettingsCategories(); } catch (e) {}
   try { renderCourseAliasRows(); } catch (e) {}
-  try { renderSubcategoryRows(); } catch (e) {}
   var rfh = document.getElementById('recentFoldersHint');
   if (rfh) {
     var sc0 = recentScope();
