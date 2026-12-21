@@ -4806,7 +4806,7 @@ select.course-auto {
   </div>
   <div class="note-actions">
     <span class="note-status" id="reviewStatus"></span>
-    <button class="note-save-btn" onclick="saveDailyReview()">保存到 Obsidian</button>
+    <button class="note-save-btn" onclick="saveDailyReview()">先写到这</button>
   </div>
 </div>
 
@@ -12990,21 +12990,27 @@ function setNoteStatus(id, msg, ok) {
 
 async function saveDailyReview() {
   var text = document.getElementById('reviewText').value.trim();
-  if (!text) return setNoteStatus('reviewStatus', '先写点内容', false);
-  var folder = await getObsidianFolder('01-每日日程', true);
-  if (!folder) return;
-  var now = new Date();
-  var dateStr = formatLocalDate(now);
-  var monthKey = dateStr.slice(0, 7);
-  var fh = await folder.getFileHandle(monthKey + '.md', { create: true });
-  var existing = await (await fh.getFile()).text();
-  if (existing.includes('## ' + dateStr) &&
-      !(await confirmBox('这个月的文件里已有今天的记录', '仍要再追加一条吗？确认后会在同一个月文件里再追加一条记录。'))) return;
-  var writable = await fh.createWritable();
-  await writable.write(existing + '## ' + dateStr + '\n\n' + text + '\n\n---\n\n');
-  await writable.close();
-  localStorage.setItem('dailyReviewDraft_' + dateStr, '');
-  setNoteStatus('reviewStatus', '已保存', true);
+  if (!text) return setNoteStatus('reviewStatus', '请先输入复盘内容', false);
+  try {
+    var folder = await getObsidianFolder('02-日记', true);
+    if (!folder) return setNoteStatus('reviewStatus', '还没连上 Obsidian 库', false);
+    var now = new Date();
+    var dateStr = formatLocalDate(now);
+    var monthKey = dateStr.slice(0, 7);
+    var fh = await folder.getFileHandle(monthKey + '.md', { create: true });
+    var existing = '';
+    try { existing = await (await fh.getFile()).text(); } catch (e) { existing = ''; }
+    if (existing.includes('## ' + dateStr) &&
+        !(await confirmBox('这个月的文件里已有今天的记录', '仍要再追加一条吗？确认后会在同一个月文件里再追加一条记录。'))) return;
+    var writable = await fh.createWritable();
+    await writable.write(existing + '## ' + dateStr + '\n\n' + text + '\n\n---\n\n');
+    await writable.close();
+    localStorage.setItem('dailyReviewDraft_' + dateStr, '');
+    setNoteStatus('reviewStatus', '已写到 02-日记/' + monthKey + '.md', true);
+  } catch (e) {
+    console.error('[每日复盘] 保存失败', e);
+    setNoteStatus('reviewStatus', '没写进去：' + ((e && e.message) || e), false);
+  }
 }
 
 /* ===== 阅读感想 ===== */
