@@ -5316,7 +5316,6 @@ function ensureCategoryEditor() {
     + '  <label style="margin-top:14px">自定义颜色</label>'
     + '  <div class="cat-custom-row"><input type="color" id="catEditorColorPick" value="#9EB9C9" aria-label="自定义颜色"><span class="cat-color-hex" id="catEditorColorHex">#9EB9C9</span></div>'
     + '  <label style="margin-top:14px">子分类</label>'
-    + '  <div class="setting-hint" style="margin-top:2px">输入关键词：事项「内容」里包含这些文字时，会自动选到这个分类</div>'
     + '  <div id="catEditorSubList" class="course-alias-list"></div>'
     + '  <button class="setting-btn" type="button" style="margin-top:6px" onclick="addCategoryEditorSubcategory()">＋ 添加子分类</button>'
     + '  <div class="btn-row" style="margin-top:18px">'
@@ -6408,11 +6407,6 @@ function renderCategoryEditorSubcategories() {
   if (!box) return;
   box.innerHTML = '';
   if (!catSubcategories.length) {
-    var empty = document.createElement('div');
-    empty.className = 'setting-hint';
-    empty.style.marginTop = '2px';
-    empty.textContent = '还没有子分类，点下面「添加子分类」';
-    box.appendChild(empty);
     return;
   }
   catSubcategories.forEach(function (keyword, i) {
