@@ -1239,11 +1239,7 @@ select.course-auto {
     font-weight: 700;
     line-height: 1.3;
   }
-  .bento-card .card-subtitle {
-    font-size: 11px;
-    opacity: 0.7;
-    line-height: 1.4;
-  }
+
   .bento-card .card-count {
     font-size: 20px;
     font-weight: 800;
@@ -1287,6 +1283,48 @@ select.course-auto {
     opacity: 0.6;
     text-align: center;
     margin-top: 12px;
+  }
+
+  /* 悬停时出现在内容上方的加粗分区名，点一下改名。
+     位置/字号/字重与不悬停时的 .card-title 完全对齐：
+     卡片内边距 18px 16px，悬停列表内边距 14px，差值 4px / 2px 由这里补上。 */
+  .bento-list-head {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    margin: 4px 0 8px 2px;
+    padding: 0;
+  }
+  .bento-list-name {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
+    cursor: text;
+    transition: text-decoration-color 0.18s ease;
+    text-underline-offset: 3px;
+    text-decoration: underline dotted transparent;
+  }
+  .bento-list-name:hover {
+    text-decoration-color: currentColor;
+  }
+  .bento-list-input {
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    width: 100%;
+    max-width: 180px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    outline: none;
   }
 
   /* Card areas */
@@ -1464,26 +1502,6 @@ select.course-auto {
     font-weight: 700;
     margin: 0;
   }
-  .bento-expanded-close {
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    border: none;
-    cursor: pointer;
-    font-size: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: color-mix(in srgb, var(--text) 10%, transparent);
-    color: inherit;
-    transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
-  }
-  .bento-expanded-close:hover {
-    transform: scale(1.1);
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 15%, transparent);
-    background: color-mix(in srgb, var(--text) 18%, transparent);
-  }
-
   /* Expanded content view */
   .bento-content-view {
     font-size: 13px;
@@ -4693,8 +4711,7 @@ select.course-auto {
     <div class="bento-grid" id="bentoGrid">
       <div class="bento-card" data-category="monthly">
         <div class="card-info">
-          <div class="card-title">月总结报告</div>
-          <div class="card-subtitle">每月回顾与反思</div>
+          <div class="card-title">日记</div>
           <div class="card-count" id="monthlyCount">0</div>
         </div>
         <div class="card-hover-list"></div>
@@ -4702,47 +4719,47 @@ select.course-auto {
       </div>
       <div class="bento-card" data-category="quarterly">
         <div class="card-info">
-          <div class="card-title">季度总结报告</div>
-          <div class="card-subtitle">季度成果与规划</div>
+          <div class="card-title">连辞断章</div>
           <div class="card-count" id="quarterlyCount">0</div>
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建连辞断章" onclick="event.stopPropagation(); createBentoNote('quarterly')">+</button>
       </div>
       <div class="bento-card" data-category="reviews">
         <div class="card-info">
           <div class="card-title">书评</div>
-          <div class="card-subtitle">阅读笔记与思考</div>
           <div class="card-count" id="reviewsCount">0</div>
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建书评" onclick="event.stopPropagation(); createBentoNote('reviews')">+</button>
       </div>
       <div class="bento-card" data-category="movie">
         <div class="card-info">
           <div class="card-title">影评</div>
-          <div class="card-subtitle">观影感想</div>
           <div class="card-count" id="movieCount">0</div>
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建影评" onclick="event.stopPropagation(); createBentoNote('movie')">+</button>
       </div>
       <div class="bento-card" data-category="travel">
         <div class="card-info">
           <div class="card-title">游记</div>
-          <div class="card-subtitle">旅行记录</div>
           <div class="card-count" id="travelCount">0</div>
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建游记" onclick="event.stopPropagation(); createBentoNote('travel')">+</button>
       </div>
       <div class="bento-card" data-category="yearly">
         <div class="card-info">
-          <div class="card-title">年总结报告</div>
-          <div class="card-subtitle">年度成就与新年规划</div>
+          <div class="card-title">阶段总结</div>
         </div>
         <div class="card-hover-list"></div>
         <div class="card-expanded-content"></div>
+        <button class="bento-add" title="新建阶段总结" onclick="event.stopPropagation(); createBentoNote('yearly')">+</button>
       </div>
     </div>
   </div>
@@ -9196,15 +9213,277 @@ var bentoData = {
 };
 
 var bentoCategoryMap = {
-  monthly:   { folder: '02-总结报告', theme: 'monthly',   title: '月总结报告',   pattern: /月总结/i },
-  quarterly: { folder: '02-总结报告', theme: 'quarterly', title: '季度总结报告', pattern: /季度报告|季总结/i },
-  yearly:    { folder: '02-总结报告', theme: 'yearly',    title: '年总结报告',   pattern: /年度报告|年总结/i },
+  monthly:   { folder: '02-日记', theme: 'monthly',   title: '日记', pattern: /^\d{4}-\d{2}\.md$/, sortDesc: true, monthTitle: true },
+  quarterly: { folder: '08-文艺审美/连辞断章', theme: 'quarterly', title: '连辞断章', pattern: null },
+  yearly:    { folder: '02-日记/阶段总结', theme: 'yearly', title: '阶段总结', pattern: null, allowSummary: true },
   reviews:   { folder: '08-文艺审美/书评', theme: 'reviews', title: '书评', pattern: null },
   movie:     { folder: '08-文艺审美/影评', theme: 'movie',   title: '影评', pattern: null },
   travel:    { folder: '08-文艺审美/游记', theme: 'travel',  title: '游记', pattern: null }
 };
 
+/* ===== 便当盒分区改名 =====
+   分区的显示名记在 localStorage（zsBentoTitles），文件夹路径记在 zsBentoFolders。
+   02-总结报告 被三个总结卡片共用，所以改一次要同步改三条配置。 */
+var BENTO_FOLDERS_KEY = 'zsBentoFolders';
+var BENTO_TITLES_KEY = 'zsBentoTitles';
+
+function readJsonStore(key) {
+  try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; }
+}
+function writeJsonStore(key, obj) {
+  try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) {}
+}
+
+function applyBentoFolderOverrides() {
+  var map = readJsonStore(BENTO_FOLDERS_KEY);
+  for (var k in bentoCategoryMap) {
+    if (!Object.prototype.hasOwnProperty.call(bentoCategoryMap, k)) continue;
+    if (typeof map[k] === 'string' && map[k]) bentoCategoryMap[k].folder = map[k];
+  }
+}
+
+function syncBentoCardTitle(category, title) {
+  var card = document.querySelector('.bento-card[data-category="' + category + '"]');
+  if (!card) return;
+  var el = card.querySelector('.card-title');
+  if (el) el.textContent = title;
+}
+
+function applyBentoTitles() {
+  var map = readJsonStore(BENTO_TITLES_KEY);
+  for (var k in bentoCategoryMap) {
+    if (!Object.prototype.hasOwnProperty.call(bentoCategoryMap, k)) continue;
+    var t = map[k];
+    if (typeof t === 'string' && t) {
+      bentoCategoryMap[k].title = t;
+      syncBentoCardTitle(k, t);
+    }
+  }
+}
+
+function setBentoRenameResult(category, oldPath, newPath, title) {
+  var folders = readJsonStore(BENTO_FOLDERS_KEY);
+  for (var k in bentoCategoryMap) {
+    if (!Object.prototype.hasOwnProperty.call(bentoCategoryMap, k)) continue;
+    if (bentoCategoryMap[k].folder === oldPath) {
+      bentoCategoryMap[k].folder = newPath;
+      folders[k] = newPath;
+    }
+  }
+  writeJsonStore(BENTO_FOLDERS_KEY, folders);
+  if (title) {
+    bentoCategoryMap[category].title = title;
+    var titles = readJsonStore(BENTO_TITLES_KEY);
+    titles[category] = title;
+    writeJsonStore(BENTO_TITLES_KEY, titles);
+    syncBentoCardTitle(category, title);
+  }
+}
+
+var BENTO_TEXT_EXT = /\.(md|markdown|txt|json|csv|canvas|base)$/i;
+
+/* 找出文件夹里第一个「不是纯文本」的文件（相对路径），没有就返回 null。
+   改名是「复制一份再删旧的」，二进制文件复制会坏，所以先扫一遍。 */
+async function scanBentoNonText(relPath) {
+  if (zsBridge) {
+    var items = [];
+    try { items = await zsBridgeCall('list', { path: relPath }); } catch (e) { items = []; }
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var sub = relPath ? relPath + '/' + it.name : it.name;
+      if (it.kind === 'directory') {
+        var hit = await scanBentoNonText(sub);
+        if (hit) return hit;
+      } else if (!BENTO_TEXT_EXT.test(it.name)) {
+        return sub;
+      }
+    }
+    return null;
+  }
+  var handle = await getObsidianFolder(relPath);
+  if (!handle) return null;
+  for await (var entry of handle.values()) {
+    var path = relPath ? relPath + '/' + entry.name : entry.name;
+    if (entry.kind === 'directory') {
+      var deep = await scanBentoNonText(path);
+      if (deep) return deep;
+    } else if (!BENTO_TEXT_EXT.test(entry.name)) {
+      return path;
+    }
+  }
+  return null;
+}
+
+async function copyBentoFolder(src, dst) {
+  for await (var entry of src.values()) {
+    if (entry.kind === 'directory') {
+      var sub = await dst.getDirectoryHandle(entry.name, { create: true });
+      await copyBentoFolder(entry, sub);
+      continue;
+    }
+    var file = await entry.getFile();
+    var text = await file.text();
+    var fh = await dst.getFileHandle(entry.name, { create: true });
+    var w = await fh.createWritable();
+    await w.write(text);
+    await w.close();
+  }
+}
+
+async function bentoFolderExists(relPath) {
+  if (!relPath) return true;
+  if (zsBridge) {
+    try { return !!(await zsBridgeCall('exists', { path: relPath })); } catch (e) { return false; }
+  }
+  var root = await ensureObsidianReady();
+  if (!root) return false;
+  var cur = root, parts = relPath.split('/');
+  try {
+    for (var i = 0; i < parts.length; i++) cur = await cur.getDirectoryHandle(parts[i]);
+    return true;
+  } catch (e) { return false; }
+}
+
+/* 改名：
+   1) Obsidian 插件里优先用官方 renameFile（插件 1.0.2+ 的 renameFolder 操作）——
+      原子操作，还会自动维护库内指向这些文件的链接，二进制附件也不会坏。
+   2) 网页版拿到的是 File System Access 的目录句柄，它没有目录改名，
+      只能建新目录、复制、删旧目录；这条路会先扫一遍有没有非文本文件。 */
+async function renameVaultFolder(oldPath, newName) {
+  var parts = oldPath.split('/');
+  var leaf = parts.pop();
+  var parentPath = parts.join('/');
+  var newPath = parentPath ? parentPath + '/' + newName : newName;
+  if (!(await bentoFolderExists(oldPath))) throw new Error('找不到文件夹 ' + oldPath);
+  if (await bentoFolderExists(newPath)) throw new Error('已经有同名文件夹「' + newName + '」');
+
+  if (zsBridge) {
+    var r = null;
+    try {
+      r = await zsBridgeCall('renameFolder', { from: oldPath, to: newPath });
+    } catch (e) {
+      /* 老版本插件没有这个操作，退回下面的「复制 + 删除」 */
+      var msg = String((e && e.message) || e);
+      if (!/未知操作|unknown op|default/i.test(msg)) throw e;
+      r = null;
+    }
+    if (r === 'ok') return newPath;
+    if (r === 'exists') throw new Error('已经有同名文件夹「' + newName + '」');
+    if (r === 'missing') throw new Error('找不到文件夹 ' + oldPath);
+  }
+
+  var parent;
+  if (parentPath) {
+    parent = await getObsidianFolder(parentPath);
+  } else {
+    parent = zsBridge ? zsBridgeFolder('') : await ensureObsidianReady();
+  }
+  if (!parent) throw new Error('没连上 Obsidian 库');
+  var bad = await scanBentoNonText(oldPath);
+  if (bad) throw new Error('文件夹里有非文本文件（' + bad + '），为了不弄坏它先不改名');
+  var src = await parent.getDirectoryHandle(leaf);
+  var dst = await parent.getDirectoryHandle(newName, { create: true });
+  try {
+    await copyBentoFolder(src, dst);
+  } catch (e) {
+    throw new Error('复制失败（' + (e && e.message ? e.message : e) + '），旧文件夹没有动');
+  }
+  try {
+    await parent.removeEntry(leaf, { recursive: true });
+  } catch (e) {
+    throw new Error('文件已复制到「' + newName + '」，但删不掉旧文件夹（' + (e && e.message ? e.message : e) + '），请手动删掉「' + oldPath + '」');
+  }
+  return newPath;
+}
+
+function startBentoRename(category, ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  var card = document.querySelector('.bento-card[data-category="' + category + '"]');
+  if (!card) return;
+  var head = card.querySelector('.bento-list-head');
+  if (!head) return;
+  var label = head.querySelector('.bento-list-name');
+  if (!label) return;
+  var oldName = label.textContent;
+  if (head.querySelector('.bento-list-input')) return;
+  var input = document.createElement('input');
+  input.className = 'bento-list-input';
+  input.type = 'text';
+  input.value = oldName;
+  input.spellcheck = false;
+  head.replaceChild(input, label);
+  try { input.focus(); input.select(); } catch (e) {}
+  var settled = false;
+  function restore() {
+    var span = document.createElement('span');
+    span.className = 'bento-list-name';
+    span.textContent = oldName;
+    span.title = '点击改名';
+    span.addEventListener('click', function (e) { startBentoRename(category, e); });
+    if (input.parentNode) input.parentNode.replaceChild(span, input);
+  }
+  function finish(commit) {
+    if (settled) return;
+    settled = true;
+    var val = (input.value == null ? '' : String(input.value)).trim();
+    restore();
+    if (commit) commitBentoRename(category, oldName, val);
+  }
+  input.addEventListener('keydown', function (e) {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  input.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+  input.addEventListener('click', function (e) { e.stopPropagation(); });
+  input.addEventListener('blur', function () { finish(true); });
+}
+
+async function commitBentoRename(category, oldName, newName) {
+  if (!newName || newName === oldName) return;
+  if (/[\\/:*?"<>|]/.test(newName)) {
+    showToast('文件夹名里不能有 / \\ : * ? " < > |', false);
+    return;
+  }
+  var cfg = bentoCategoryMap[category];
+  if (!cfg) return;
+  if (!zsBridge && !obsidianDirHandle) {
+    showToast('还没连上 Obsidian 库，改不了文件夹名', false);
+    return;
+  }
+  var oldPath = cfg.folder;
+  try {
+    var newPath = await renameVaultFolder(oldPath, newName);
+    setBentoRenameResult(category, oldPath, newPath, newName);
+    var cats = ['monthly', 'quarterly', 'yearly', 'reviews', 'movie', 'travel'];
+    for (var i = 0; i < cats.length; i++) {
+      if (bentoCategoryMap[cats[i]].folder === newPath) {
+        try { await loadBentoCategory(cats[i]); } catch (e) {}
+      }
+    }
+    showToast('已把「' + oldName + '」改成「' + newName + '」', true);
+  } catch (e) {
+    showToast('改名失败：' + (e && e.message ? e.message : e), false);
+  }
+}
+
+/* 旧版把三张总结卡都指向 02-总结报告；该目录已改成 02-日记，覆盖要清掉一次 */
+var BENTO_CFG_VER_KEY = 'zsBentoCfgVer';
+function migrateBentoConfig() {
+  try {
+    if (localStorage.getItem(BENTO_CFG_VER_KEY) === '2') return;
+    var f = readJsonStore(BENTO_FOLDERS_KEY);
+    ['monthly', 'quarterly', 'yearly'].forEach(function (k) { if (f[k] === '02-总结报告') delete f[k]; });
+    writeJsonStore(BENTO_FOLDERS_KEY, f);
+    var t = readJsonStore(BENTO_TITLES_KEY);
+    ['monthly', 'quarterly', 'yearly'].forEach(function (k) { delete t[k]; });
+    writeJsonStore(BENTO_TITLES_KEY, t);
+    localStorage.setItem(BENTO_CFG_VER_KEY, '2');
+  } catch (e) {}
+}
+
 async function loadBentoData() {
+  try { migrateBentoConfig(); applyBentoFolderOverrides(); applyBentoTitles(); } catch (e) {}
   if (!obsidianDirHandle) {
     loadBentoMockData();
     return;
@@ -9247,15 +9526,113 @@ async function loadBentoCategory(category) {
     var file = await files[i].getFile();
     var content = await file.text();
     if (content.match(/^#\s*README/mi)) continue;
+    if (/^README/i.test(files[i].name)) continue;
     var titleMatch = content.match(/title:\s*(.+)/);
     var title = titleMatch ? titleMatch[1].replace(/^["']|["']$/g, '').trim() : files[i].name.replace('.md', '');
     if (config.pattern && !config.pattern.test(title) && !config.pattern.test(files[i].name)) continue;
-    if (!config.pattern && /月总结|季度报告|年总结|年度报告/i.test(title)) continue;
+    if (!config.pattern && !config.allowSummary && /月总结|季度报告|年总结|年度报告/i.test(title)) continue;
+    if (config.monthTitle) {
+      var mm = /^(\d{4})-(\d{2})$/.exec(title);
+      if (mm) title = mm[1] + '年' + parseInt(mm[2], 10) + '月';
+    }
     items.push({ title: title, content: content, filename: files[i].name });
   }
+  if (config.sortDesc) items.sort(function (a, b) { return b.filename.localeCompare(a.filename); });
   bentoData[category] = items;
   updateBentoCount(category, items.length);
   populateBentoHoverLists(category);
+}
+
+/* 轻量输入框：Electron/Obsidian 里 window.prompt 不可用，自己做一个 */
+function askText(title, hint, defaultValue) {
+  return new Promise(function (resolve) {
+    var wrap = document.createElement('div');
+    wrap.className = 'ask-text-overlay';
+    var box = document.createElement('div');
+    box.className = 'ask-text-box';
+    var t = document.createElement('div');
+    t.className = 'ask-text-title';
+    t.textContent = title;
+    var h = document.createElement('div');
+    h.className = 'ask-text-hint';
+    h.textContent = hint || '';
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'ask-text-input';
+    input.value = defaultValue || '';
+    var actions = document.createElement('div');
+    actions.className = 'ask-text-actions';
+    var cancel = document.createElement('button');
+    cancel.className = 'ask-text-cancel';
+    cancel.textContent = '取消';
+    var ok = document.createElement('button');
+    ok.className = 'ask-text-ok';
+    ok.textContent = '新建';
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    box.appendChild(t);
+    if (hint) box.appendChild(h);
+    box.appendChild(input);
+    box.appendChild(actions);
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+    var done = false;
+    function finish(val) {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onKey, true);
+      wrap.remove();
+      resolve(val);
+    }
+    function onKey(ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); finish(null); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); finish(input.value); }
+    }
+    document.addEventListener('keydown', onKey, true);
+    cancel.onclick = function () { finish(null); };
+    ok.onclick = function () { finish(input.value); };
+    wrap.addEventListener('mousedown', function (ev) { if (ev.target === wrap) finish(null); });
+    setTimeout(function () { try { input.focus(); input.select(); } catch (e) {} }, 30);
+  });
+}
+
+function bentoNoteTemplate(category, name) {
+  var today = formatLocalDate(new Date());
+  if (category === 'quarterly') return '# ' + name + '\n\n';
+  if (category === 'yearly') {
+    return '---\ntitle: ' + name + '\ndate: "' + today + '"\n---\n\n## 这段时间发生了什么\n\n## 我学到了什么\n\n## 下一步\n\n';
+  }
+  return '---\ntitle: ' + name + '\ndate: "' + today + '"\n---\n\n# ' + name + '\n\n';
+}
+
+async function createBentoNote(category) {
+  var cfg = bentoCategoryMap[category];
+  if (!cfg) return;
+  var name = await askText('新建' + cfg.title, '会存成 ' + cfg.folder + '/标题.md', '');
+  if (name === null || name === undefined) return;
+  name = sanitizeFilename(String(name).trim() || '');
+  if (!name) return;
+  try {
+    var folder = await getObsidianFolder(cfg.folder, true);
+    if (!folder) return showToast('还没连上 Obsidian 库，建不了新文件', false);
+    var fileName = name + '.md';
+    var exists = false;
+    try { await folder.getFileHandle(fileName); exists = true; } catch (e) { exists = false; }
+    if (exists) return showToast('已经有「' + name + '」了', false);
+    var fh = await folder.getFileHandle(fileName, { create: true });
+    var w = await fh.createWritable();
+    await w.write(bentoNoteTemplate(category, name));
+    await w.close();
+    await loadBentoCategory(category);
+    showToast('已新建「' + name + '」', true);
+    var items = bentoData[category] || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].filename === fileName) { openBentoItem(category, i); break; }
+    }
+  } catch (e) {
+    console.error('[便当盒] 新建失败', e);
+    showToast('新建失败：' + ((e && e.message) || e), false);
+  }
 }
 
 function updateBentoCount(category, count) {
@@ -9302,16 +9679,23 @@ function populateBentoHoverLists(category) {
   var card = document.querySelector('.bento-card[data-category="' + category + '"]');
   if (!card) return;
   var hoverList = card.querySelector('.card-hover-list');
-  var items = bentoData[category];
-  if (!items || items.length === 0) {
-    hoverList.innerHTML = '<div class="bento-hover-empty">暂无记录</div>';
-    return;
-  }
+  var items = bentoData[category] || [];
   var html = '';
   for (var i = 0; i < items.length; i++) {
     html += '<div class="bento-hover-item" onclick="event.stopPropagation(); openBentoItem(\'' + category + '\',' + i + ')">' + escapeHtml(items[i].title) + '</div>';
   }
+  if (!items.length) html = '<div class="bento-hover-empty">暂无记录</div>';
   hoverList.innerHTML = html;
+  /* 内容上方那句加粗的分区名：点一下变成输入框改名 */
+  var head = document.createElement('div');
+  head.className = 'bento-list-head';
+  var name = document.createElement('span');
+  name.className = 'bento-list-name';
+  name.textContent = (bentoCategoryMap[category] && bentoCategoryMap[category].title) || '';
+  name.title = '点击改名';
+  name.addEventListener('click', function (e) { startBentoRename(category, e); });
+  head.appendChild(name);
+  hoverList.insertBefore(head, hoverList.firstChild);
 }
 
 function openBentoItem(category, index) {
@@ -9459,8 +9843,7 @@ var bentoCollapseTimer = null;
 
 function renderBentoContent(item) {
   var content = item.content;
-  var html = '<div class="bento-expanded-header"><h3>' + escapeHtml(item.title) + '</h3>';
-  html += '<button class="bento-expanded-close" onclick="collapseBentoCard()">&#10005;</button></div>';
+  var html = '<div class="bento-expanded-header"><h3>' + escapeHtml(item.title) + '</h3></div>';
   html += '<div class="bento-content-view">';
   var bodyMatch = content.match(/## 我的思考\n\n([\s\S]*?)(?=## |$)/);
   if (bodyMatch) {
