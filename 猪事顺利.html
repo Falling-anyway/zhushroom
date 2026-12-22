@@ -3771,6 +3771,7 @@ select.course-auto {
     white-space: pre-wrap;
   }
   .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.has-link { pointer-events: auto; }
   /* 失败气泡跟主题走；85% 混 --text 是为了在沙色主题下也保住白字 4.5 对比度 */
   .toast.err { background: color-mix(in srgb, var(--ddl-overdue) 85%, var(--text)); }
   /* 胶囊里可点的动作文字：鹅黄 + 下划线 */
@@ -7831,12 +7832,29 @@ function splitEventContent(ev) {
   if (i > 0) return { name: text.slice(0, i), loc: text.slice(i + 3).trim() };
   return { name: text, loc: '' };
 }
+/* 课程事件：下课时间过了就当作「已结束」，配色同已完成日程 */
+function courseEndedNow(ev, dateStr) {
+  if (!ev || !(ev.ttGen === true || ev.category === 'course')) return false;
+  if (ev.done) return false;
+  var startMin = hmToMinutes(ev.time);
+  if (startMin === null) return false;
+  var endMin = hmToMinutes(ev.endTime);
+  /* 没记录下课时间时按 105 分钟（两节课 + 课间）估一下 */
+  if (endMin === null || endMin <= startMin) endMin = startMin + 105;
+  var todayStr = formatDate(new Date());
+  if (dateStr > todayStr) return false;
+  if (dateStr < todayStr) return true;
+  var now = new Date();
+  return (now.getHours() * 60 + now.getMinutes()) >= endMin;
+}
+
 function createEventEl(ev, dateStr, dayEvents) {
   const el = document.createElement('div');
   /* 课程事件（课表生成 或 分类=课程）不参与勾选：不渲染 complete-btn；左侧留白仍由 .event 的 padding 提供 */
   const isCourseEv = !!(ev.ttGen === true || ev.category === 'course');
   const isExam = ev.ttExamGen === true;
-  el.className = `event ${isCourseEv ? 'course' : ev.category}` + (isExam ? ' exam' : '') + (ev.done ? ' completed' : '');
+  const ended = isCourseEv && courseEndedNow(ev, dateStr);
+  el.className = `event ${isCourseEv ? 'course' : ev.category}` + (isExam ? ' exam' : '') + ((ev.done || ended) ? ' completed' : '');
   const idx = dayEvents.indexOf(ev);
   const todayStr = formatDate(new Date());
   const isPast = dateStr < todayStr;
@@ -8219,9 +8237,28 @@ function paintNowLine() {
   }
 }
 
+/* 到点下课：当前这一分钟如果有课程刚结束，重画一次让配色立刻变灰 */
+var _lastEndedStamp = '';
+function maybeRefreshEndedCourses() {
+  try {
+    var now = new Date();
+    var hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    if (hhmm === _lastEndedStamp) return;
+    _lastEndedStamp = hhmm;
+    var list = (loadEvents()[formatDate(now)] || []);
+    var hit = list.some(function (ev) {
+      return (ev.ttGen === true || ev.category === 'course') && ev.endTime === hhmm;
+    });
+    if (hit) refreshCurrentView();
+  } catch (e) {}
+}
+
 function startNowLineTimer() {
   if (nowLineTimer) return;
-  nowLineTimer = setInterval(paintNowLine, 30000);
+  nowLineTimer = setInterval(function () {
+    paintNowLine();
+    maybeRefreshEndedCourses();
+  }, 30000);
 }
 
 /* 让整周刚好装进屏幕：按可用高度反推每小时高度，必要时压缩到最小可读值 */
@@ -13036,7 +13073,7 @@ async function syncZjuNow() {
     if (zjLoadAborted()) return;
     await loadTimetable(true);
     tips.push('课表与校历');
-    var res = await zjuFetchFromService(true);
+    var res = await zjuFetchResilient(true);
     if (zjLoadAborted()) return;
     if (res.ok) {
       await zjuEnrichNotes(res.list); zjuMergeTodos(res.list);
@@ -13513,6 +13550,7 @@ function showToast(msg, ok, ms, link) {
       el.appendChild(document.createTextNode(raw.slice(0, li)));
       el.appendChild(linkEl);
       el.appendChild(document.createTextNode(raw.slice(li + link.text.length)));
+      el.classList.add('has-link');
     } else {
       el.textContent = raw;
     }
@@ -13734,18 +13772,92 @@ function zjuBuildNotes(t, when) {
   return zjuPlainText(t && t.zjuDesc);
 }
 
+/* 「作业说明」补全：8766 的 /activity 已修好（HttpClient + 禁代理 + 8 秒超时），默认开启。
+   说明按 todo id 缓存在 localStorage，重复同步不再重复拉取。
+   想临时关掉：localStorage.setItem('zsEnrichNotes','0') */
+var ZJU_ENRICH_NOTES = true;
+try { ZJU_ENRICH_NOTES = localStorage.getItem('zsEnrichNotes') !== '0'; } catch (e) {}
+
+var ZJU_DESC_CACHE_KEY = 'zsZjuDescCache';
+var ZJU_DESC_MAX_PER_SYNC = 40;   /* 有缓存兜底，第一次多拉一点，之后基本不再请求 */
+
+function zjuDescCacheRead() {
+  try { return JSON.parse(localStorage.getItem(ZJU_DESC_CACHE_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function zjuDescCacheSave(obj) {
+  try { localStorage.setItem(ZJU_DESC_CACHE_KEY, JSON.stringify(obj)); } catch (e) {}
+}
+
 /* 作业说明不在 /todos 里，要按 activity id 逐条去详情接口取。
    页面跨域拿不到学在浙大，所以走 127.0.0.1:8766 的本地代理。 */
 async function zjuEnrichNotes(list) {
   if (!Array.isArray(list) || !list.length) return list;
+  if (!ZJU_ENRICH_NOTES) return list;
+
+  /* 先用缓存把已知的说明补上；只对「作业」类型且没缓存过的去请求 */
+  var cached = zjuDescCacheRead();
+  var todo = [];
+  list.forEach(function (t) {
+    if (!t || t.id === undefined || t.id === null) return;
+    var key = String(t.id);
+    if (t.type && t.type !== 'homework') return;   /* 考试类没有这个接口（403），别浪费请求 */
+    if (Object.prototype.hasOwnProperty.call(cached, key)) {
+      if (cached[key]) t.zjuDesc = cached[key];
+      return;
+    }
+    todo.push(t);
+  });
+  if (!todo.length) return list;
+
   var shim = (typeof ZJU_LOGIN_SHIM === 'string' && ZJU_LOGIN_SHIM) ? ZJU_LOGIN_SHIM : 'http://127.0.0.1:8766';
-  await Promise.all(list.map(function (t) {
-    if (!t || t.id === undefined || t.id === null) return Promise.resolve();
-    return fetch(shim + '/activity?id=' + encodeURIComponent(t.id), { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (d && d.ok && d.description) t.zjuDesc = d.description; })
-      .catch(function () {});
-  }));
+
+  /* shim 可能被别的请求卡住：先快速探活，不通就整批跳过，绝不拖死拉取 */
+  var alive = false;
+  try {
+    var probeCtrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var probeTimer = probeCtrl ? setTimeout(function () { try { probeCtrl.abort(); } catch (e) {} }, 800) : null;
+    var pr = await fetch(shim + '/health', { cache: 'no-store', signal: probeCtrl ? probeCtrl.signal : undefined });
+    alive = !!pr.ok;
+    if (probeTimer) clearTimeout(probeTimer);
+  } catch (e) { alive = false; }
+  if (!alive) {
+    console.warn('[学在浙大] 8766 登录代理没响应，跳过作业说明补全');
+    return list;
+  }
+
+  var queue = todo.slice(0, ZJU_DESC_MAX_PER_SYNC);
+  var cursor = 0;
+  var dirty = false;
+  var startedAt = Date.now();
+  var BUDGET_MS = 12000;  /* 本次最多花 12 秒补说明（冷启动一次就能拉全），之后走缓存 */
+
+  /* 8766 是单线程的小服务，4 路排队就够，再高会把它压住 */
+  async function worker() {
+    while (cursor < queue.length) {
+      if (Date.now() - startedAt > BUDGET_MS) break;
+      var t = queue[cursor++];
+      var key = String(t.id);
+      var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 3000) : null;
+      try {
+        var r = await fetch(shim + '/activity?id=' + encodeURIComponent(t.id), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+        if (r && r.ok) {
+          var d = await r.json();
+          if (d && d.ok) {
+            cached[key] = d.description || '';
+            dirty = true;
+            if (d.description) t.zjuDesc = d.description;
+          }
+        }
+      } catch (e) {
+        /* 单条失败不影响整体；不写缓存，下次再试 */
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (dirty) zjuDescCacheSave(cached);
   return list;
 }
 
@@ -13785,9 +13897,20 @@ function zjuMergeTodos(todos) {
 
     var tTitle = String(t.title || '学在浙大待办');
     var tCourse = String(t.course_name || '');
+    /* 学在浙大常把作业要求直接拼进标题（例如「第十周作业: 习题五 B6,B7…」）：
+       内容只保留冒号前的部分，冒号后的要求并进备注，标题就不会被撑得老长 */
+    var tParts = tTitle.split(/[:：]/);
+    var tHead = tTitle, tTail = '';
+    if (tParts.length > 1) { tHead = tParts.shift().trim(); tTail = tParts.join('：').trim(); }
     /* 标题里已经带课程名（例如「《高等数学》第五章作业」）时不再重复加前缀 */
-    var content = ZJU_PREFIX + (tCourse && tTitle.indexOf(tCourse) < 0 ? tCourse + ' ' : '') + tTitle;
+    var content = ZJU_PREFIX + (tCourse && tHead.indexOf(tCourse) < 0 ? tCourse + ' ' : '') + tHead;
     var notes = zjuBuildNotes(t, when);
+    if (tTail) {
+      /* 标题尾巴和说明经常是同一段话（只差全角/半角冒号），归一化后比一次再决定加不加 */
+      var normTail = tTail.replace(/[:：]/g, ':').replace(/\s+/g, '');
+      var normNotes = String(notes || '').replace(/[:：]/g, ':').replace(/\s+/g, '');
+      if (normNotes.indexOf(normTail) < 0) notes = tTail + (notes ? '\n' + notes : '');
+    }
     var hit = index[id];
 
     if (!hit) {
@@ -13918,6 +14041,50 @@ async function zjuFetchFromService(force) {
   } catch (e) {
     return { ok: false, code: 'UNREACHABLE' };
   }
+}
+
+/* 拉取自愈：服务没起就拉起来、登录过期就自动弹登录窗，然后重试一次 */
+async function zjuTodosOk() {
+  try {
+    var r = await fetch(ZJU_SERVICE + '/todos', { cache: 'no-store' });
+    if (!r.ok) return false;
+    var d = await r.json();
+    return !!(d && d.ok === true);
+  } catch (e) { return false; }
+}
+
+/* 弹出登录窗并等它真的能拉到数据（最多 5 分钟）；返回 true 表示登录成功 */
+async function zjuReloginAndWait() {
+  var started = await zjuRequestLogin();
+  if (!started) return false;
+  var deadline = Date.now() + 5 * 60 * 1000;
+  while (Date.now() < deadline) {
+    if (typeof zjLoadAborted === 'function' && zjLoadAborted()) return false;
+    await new Promise(function (r) { setTimeout(r, 2000); });
+    if (await zjuTodosOk()) return true;
+    var st = await zjuLoginState();
+    if (st === 'off') return false;
+  }
+  return false;
+}
+
+async function zjuFetchResilient(force) {
+  var svc = await zjuFetchFromService(force);
+  if (svc.ok) return svc;
+  if (svc.code === 'UNREACHABLE') {
+    if (typeof setLoadingLabel === 'function') setLoadingLabel('正在启动同步助手…');
+    if (await zjuStartService()) {
+      svc = await zjuFetchFromService(force);
+      if (svc.ok) return svc;
+    }
+  }
+  if (svc.code === 'AUTH' || svc.code === 'NO_COOKIE') {
+    if (typeof setLoadingLabel === 'function') setLoadingLabel('登录已过期，等你在弹出的窗口里登录…');
+    if (await zjuReloginAndWait()) {
+      svc = await zjuFetchFromService(force);
+    }
+  }
+  return svc;
 }
 
 async function zjuReadFromVaultFile() {
@@ -15288,7 +15455,7 @@ async function syncZjuThenObsidian() {
   let obsState = null;      /* true=库里已一致，false=还没写进去，null=没连库或读不到 */
 
   try {
-    var svc = svcUp ? await zjuFetchFromService(true) : null;
+    var svc = svcUp ? await zjuFetchResilient(true) : null;
     if (zjLoadAborted()) return;
     if (svc && svc.ok) {
       await zjuEnrichNotes(svc.list);
@@ -15716,7 +15883,14 @@ function getProjectEvents(projectName) {
   for (var date in events) {
     events[date].forEach(function(ev) {
       if (ev.isProject === 'yes' && ev.projectName === projectName) {
-        result.push({ date: date, time: ev.time || '', endTime: ev.endTime || '', content: ev.content, category: ev.category });
+        result.push({
+          date: date,
+          time: ev.time || '',
+          endTime: ev.endTime || '',
+          content: ev.content,
+          category: ev.category,
+          done: !!ev.done
+        });
       }
     });
   }
@@ -15778,6 +15952,7 @@ function renderProjectFlow() {
       }
       var node = document.createElement('div');
       node.className = 'project-node';
+      if (!ev.done) node.classList.add('undone');
       if (ev.date === todayStr) node.classList.add('today');
       else if (ev.date < todayStr) node.classList.add('past');
       var dateEl = document.createElement('div');
@@ -15801,6 +15976,19 @@ function renderProjectFlow() {
     timelineWrap.appendChild(timeline);
     row.appendChild(timelineWrap);
     flow.appendChild(row);
+
+    /* 流程图太长时默认把「第一个未完成节点」滚到中间；全部完成则从头开始 */
+    try {
+      var firstUndone = timeline.querySelector('.project-node.undone');
+      if (firstUndone && timeline.scrollWidth > timelineWrap.clientWidth + 4) {
+        var wrapRect = timelineWrap.getBoundingClientRect();
+        var nodeRect = firstUndone.getBoundingClientRect();
+        var delta = (nodeRect.left + nodeRect.width / 2) - (wrapRect.left + wrapRect.width / 2);
+        timelineWrap.scrollLeft = Math.max(0, timelineWrap.scrollLeft + delta);
+      } else {
+        timelineWrap.scrollLeft = 0;
+      }
+    } catch (e) {}
   });
 
   var sel = document.getElementById('projectNoteSelect');
@@ -17632,6 +17820,16 @@ renderGreeting();
 setRailActive('week');
 railSpyInit();
 renderSideStats();
+/* 桌面图标启动时带 ?autopull=1：开页就拉一次（Obsidian 里打开没有这个参数，不受影响） */
+try {
+  if (/[?&]autopull=1\b/.test(location.search)) {
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    setTimeout(function () {
+      try { if (typeof syncZjuThenObsidian === 'function') syncZjuThenObsidian(); } catch (e) {}
+    }, 1500);
+  }
+} catch (e) {}
+
 /* 初始化时首屏渲染可能早于 DDL 数据就绪，收尾再补一次，避免 DDL 区块空着 */
 try { renderDDLCountdown(); } catch (eDDL) { console.warn('[DDL] 首屏渲染失败', eDDL); }
 /* 课程简称：渲染完再按实际宽度决定用全名还是简称 */
